@@ -187,7 +187,7 @@ public class KeyedTests
     public void ResolveKeyedServiceSingletonInstanceWithKeyedParameterWithAdditionalAttribute()
     {
         using var container = new StashboxContainer(config => config
-            .WithAdditionalDependencyAttribute<AdditionalDependencyAttribute>()
+            .WithAdditionalDependencyAttribute<AdditionalDependencyAttribute>(a => a.Name)
             .WithAdditionalDependencyNameAttribute<AdditionalNameAttribute>()
             .WithDisposableTransientTracking()
             .WithRegistrationBehavior(Rules.RegistrationBehavior.PreserveDuplications));
@@ -506,6 +506,28 @@ public class KeyedTests
         
         Assert.Null(container.ResolveOrDefault<IService>("missing"));
     }
+    
+    [Fact]
+    public void EnsureDependencyNameInheritance()
+    {
+        using var container = new StashboxContainer(c => 
+            c.WithAdditionalDependencyAttribute<AdditionalDependencyAttribute>(a => a.Name, a => a.Name is null));
+        container.Register<A>("key").Register<B>("key").Register<C>("key").Register<D>("key");
+        container.Validate();
+        
+        Assert.NotNull(container.Resolve<A>("key").B.C.D);
+        Assert.Equal("key", container.Resolve<A>("key").B.C.D.Id);
+    }
+    
+    [Fact]
+    public void EnsureValidateWorksWithUniversalName()
+    {
+        using var container = new StashboxContainer(c => c.WithUniversalName(UniversalName));
+        container.Register<E>(UniversalName);
+        container.Validate();
+
+        Assert.ThrowsAny<ResolutionFailedException>(() => container.Resolve<E>(UniversalName));
+    }
 
     private interface IService;
 
@@ -552,10 +574,33 @@ public class KeyedTests
 
     private class AdditionalNameAttribute : Attribute;
 
-    private class AdditionalDependencyAttribute : Attribute
+    private class AdditionalDependencyAttribute(string name = null) : Attribute
     {
-        public AdditionalDependencyAttribute(string name)
-        {
-        }
+        public string Name { get; set; } = name;
+    }
+
+    private class A([AdditionalDependency("key")] B b)
+    {
+        public B B { get; } = b;
+    }
+    
+    private class B([AdditionalDependency] C c)
+    {
+        public C C { get; } = c;
+    }
+    
+    private class C([AdditionalDependency] D d)
+    {
+        public D D { get; } = d;
+    }
+    
+    private class D([DependencyName] object id)
+    {
+        public object Id { get; } = id;
+    }
+    
+    private class E([DependencyName] string id)
+    {
+        public string Id { get; } = id;
     }
 }

@@ -6,7 +6,6 @@ using System.Linq.Expressions;
 using System.Reflection;
 using Stashbox.Attributes;
 using Stashbox.Exceptions;
-using Stashbox.Utils.Data;
 
 namespace Stashbox.Configuration;
 
@@ -272,12 +271,14 @@ public class ContainerConfigurator
     /// Adds an attribute type that is considered a dependency indicator just like <see cref="DependencyAttribute"/>. 
     /// </summary>
     /// <typeparam name="TAttribute">The attribute type.</typeparam>
+    /// <param name="nameExtractor">A function to extract the name from the attribute.</param>
+    /// <param name="isInheritingExtractor">A function to determine if the name is inheriting.</param>
     /// <returns>The container configurator.</returns>
-    public ContainerConfigurator WithAdditionalDependencyAttribute<TAttribute>()
+    public ContainerConfigurator WithAdditionalDependencyAttribute<TAttribute>(Func<TAttribute, object?> nameExtractor, Func<TAttribute, bool>? isInheritingExtractor = null)
         where TAttribute : Attribute
     {
         this.ContainerConfiguration.AdditionalDependencyAttributeTypes ??= [];
-        this.ContainerConfiguration.AdditionalDependencyAttributeTypes.Add(typeof(TAttribute));
+        this.ContainerConfiguration.AdditionalDependencyAttributeTypes.Add(new AdditionalDependencyAttributeInfo<TAttribute>(typeof(TAttribute), nameExtractor, isInheritingExtractor));
         return this;
     }
     

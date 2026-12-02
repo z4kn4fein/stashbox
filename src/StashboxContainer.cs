@@ -101,7 +101,7 @@ public sealed partial class StashboxContainer : IStashboxContainer
             try
             {
                 this.ContainerContext.ResolutionStrategy.BuildExpressionForRegistration(serviceRegistration.Value,
-                    ResolutionContext.BeginValidationContext(this.ContainerContext, ResolutionBehavior.Default),
+                    ResolutionContext.BeginValidationContext(this.ContainerContext, ResolutionBehavior.Default, serviceRegistration.Value.Name),
                     new TypeInformation(serviceRegistration.Key, serviceRegistration.Value.Name));
             }
             catch (Exception ex)

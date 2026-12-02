@@ -30,6 +30,11 @@ public class TypeInformation
     /// The name of the dependency.
     /// </summary>
     public readonly object? DependencyName;
+    
+    /// <summary>
+    /// Indicates whether the dependency name is inherited from a parent type.
+    /// </summary>
+    public readonly bool IsDependencyNameInherited;
 
     /// <summary>
     /// The type of the metadata.
@@ -84,12 +89,13 @@ public class TypeInformation
 
     internal TypeInformation(Type type, Type? parentType, TypeInformation? parent, object? dependencyName,
         IEnumerable<Attribute>? customAttributes, string? parameterOrMemberName,
-        DefaultValueHolder? defaultValue, bool hasDependencyNameAttribute, Type? metaDataType)
+        DefaultValueHolder? defaultValue, bool hasDependencyNameAttribute, Type? metaDataType, bool isDependencyNameInherited)
     {
         this.Type = type;
         this.ParentType = parentType;
         this.DependencyName = dependencyName;
         this.CustomAttributes = customAttributes;
+        this.IsDependencyNameInherited = isDependencyNameInherited;
         this.ParameterOrMemberName = parameterOrMemberName;
         this.DefaultValue = defaultValue;
         this.MetadataType = metaDataType;
@@ -102,19 +108,19 @@ public class TypeInformation
     /// Clones the type information with different type.
     /// </summary>
     /// <param name="type">The type.</param>
-    /// <param name="dependencyName">The dependency name.</param>
     /// <param name="metadataType">The metadata type.</param>
     /// <returns>The cloned type information.</returns>
-    public TypeInformation Clone(Type type, object? dependencyName = null, Type? metadataType = null) =>
+    public TypeInformation Clone(Type type, Type? metadataType = null) =>
         new(type,
             this.ParentType,
             this.Parent,
-            dependencyName ?? this.DependencyName,
+            this.DependencyName,
             this.CustomAttributes,
             this.ParameterOrMemberName,
             this.DefaultValue,
             this.HasDependencyNameAttribute,
-            metadataType ?? this.MetadataType);
+            metadataType ?? this.MetadataType,
+            this.IsDependencyNameInherited);
 
     internal static readonly TypeInformation Empty = new(TypeCache<object>.Type, null);
 }

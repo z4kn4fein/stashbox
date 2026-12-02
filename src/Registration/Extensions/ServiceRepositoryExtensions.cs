@@ -22,59 +22,59 @@ internal static class ServiceRepositoryExtensions
         return registrations?.Repository != null && Array.Exists(registrations.Repository, reg => reg.ImplementationType.SatisfiesGenericConstraintsOf(type));
     }
 
-    public static ServiceRegistration? SelectOrDefault(this IEnumerable<ServiceRegistration> registrations,
-        TypeInformation typeInformation,
-        ResolutionContext resolutionContext,
-        IRegistrationSelectionRule[] registrationSelectionRules)
+    extension(IEnumerable<ServiceRegistration> registrations)
     {
-        var maxWeight = 0;
-        ServiceRegistration? result = null;
-
-        foreach (var serviceRegistration in registrations)
+        public ServiceRegistration? SelectOrDefault(TypeInformation typeInformation,
+            ResolutionContext resolutionContext,
+            IRegistrationSelectionRule[] registrationSelectionRules)
         {
-            if (!registrationSelectionRules.IsSelectionPassed(typeInformation, serviceRegistration, resolutionContext, out var weight))
-                continue;
+            var maxWeight = 0;
+            ServiceRegistration? result = null;
 
-            if (weight < maxWeight) continue;
-            maxWeight = weight;
-            result = serviceRegistration;
+            foreach (var serviceRegistration in registrations)
+            {
+                if (!registrationSelectionRules.IsSelectionPassed(typeInformation, serviceRegistration, resolutionContext, out var weight))
+                    continue;
+
+                if (weight < maxWeight) continue;
+                maxWeight = weight;
+                result = serviceRegistration;
+            }
+
+            return result;
         }
 
-        return result;
-    }
-
-    public static IEnumerable<ServiceRegistration>? FilterExclusiveOrDefault(this IEnumerable<ServiceRegistration> registrations,
-        TypeInformation typeInformation,
-        ResolutionContext resolutionContext,
-        IRegistrationSelectionRule[] registrationSelectionRules)
-    {
-        var common = new ExpandableArray<ServiceRegistration>();
-        var priority = new ExpandableArray<ServiceRegistration>();
-
-        foreach (var serviceRegistration in registrations)
+        public IEnumerable<ServiceRegistration>? FilterExclusiveOrDefault(TypeInformation typeInformation,
+            ResolutionContext resolutionContext,
+            IRegistrationSelectionRule[] registrationSelectionRules)
         {
-            if (!registrationSelectionRules.IsSelectionPassed(typeInformation, serviceRegistration, resolutionContext, out var weight))
-                continue;
+            var common = new ExpandableArray<ServiceRegistration>();
+            var priority = new ExpandableArray<ServiceRegistration>();
 
-            if (weight > 0)
-                priority.Add(serviceRegistration);
-            else
-                common.Add(serviceRegistration);
+            foreach (var serviceRegistration in registrations)
+            {
+                if (!registrationSelectionRules.IsSelectionPassed(typeInformation, serviceRegistration, resolutionContext, out var weight))
+                    continue;
+
+                if (weight > 0)
+                    priority.Add(serviceRegistration);
+                else
+                    common.Add(serviceRegistration);
+            }
+
+            if (common.Length == 0 && priority.Length == 0)
+                return null;
+
+            return priority.Length > 0
+                ? priority
+                : common;
         }
 
-        if (common.Length == 0 && priority.Length == 0)
-            return null;
-
-        return priority.Length > 0
-            ? priority
-            : common;
+        public IEnumerable<ServiceRegistration> FilterInclusive(TypeInformation typeInformation,
+            ResolutionContext resolutionContext,
+            IRegistrationSelectionRule[] registrationSelectionRules) =>
+            registrations.Where(serviceRegistration => registrationSelectionRules.IsSelectionPassed(typeInformation, serviceRegistration, resolutionContext, out _));
     }
-
-    public static IEnumerable<ServiceRegistration> FilterInclusive(this IEnumerable<ServiceRegistration> registrations,
-        TypeInformation typeInformation,
-        ResolutionContext resolutionContext,
-        IRegistrationSelectionRule[] registrationSelectionRules) =>
-        registrations.Where(serviceRegistration => registrationSelectionRules.IsSelectionPassed(typeInformation, serviceRegistration, resolutionContext, out _));
 
     private static bool IsSelectionPassed(this IRegistrationSelectionRule[] registrationSelectionRules,
         TypeInformation typeInformation, ServiceRegistration serviceRegistration,

@@ -66,15 +66,15 @@ internal static partial class ExpressionFactory
         var variable = type.AsVariable();
         var assign = variable.AssignTo(instance);
 
-        var lines = new ExpandableArray<Expression> { assign };
-
-        lines.AddRange(GetMemberExpressions(members,
-            null, resolutionContext, variable, typeInformation));
-
-        lines.AddRange(CreateMethodExpressions(methods,
-            null, resolutionContext, instance, typeInformation));
-
-        lines.Add(variable);
+        ExpandableArray<Expression> lines =
+        [
+            assign,
+            .. GetMemberExpressions(members,
+                null, resolutionContext, variable, typeInformation),
+            .. CreateMethodExpressions(methods,
+                null, resolutionContext, instance, typeInformation),
+            variable
+        ];
 
         return lines.AsBlock(variable);
     }
@@ -111,10 +111,13 @@ internal static partial class ExpressionFactory
         var variable = initExpression.Type.AsVariable();
         var assign = variable.AssignTo(initExpression);
 
-        var lines = new ExpandableArray<Expression> { assign };
+        ExpandableArray<Expression> lines =
+        [
+            assign,
+            .. CreateMethodExpressions(methods,
+                serviceRegistration, resolutionContext, variable, typeInformation)
 
-        lines.AddRange(CreateMethodExpressions(methods,
-            serviceRegistration, resolutionContext, variable, typeInformation));
+        ];
 
         if (initializer != null)
             lines.Add(initializer.AsConstant()
@@ -151,9 +154,12 @@ internal static partial class ExpressionFactory
         var variable = initExpression.Type.AsVariable();
         var assign = variable.AssignTo(initExpression);
 
-        var lines = new ExpandableArray<Expression> { assign };
-        lines.AddRange(CreateMethodExpressions(methods, null, resolutionContext, variable, typeInformation));
-        lines.Add(variable);
+        ExpandableArray<Expression> lines =
+        [
+            assign,
+            .. CreateMethodExpressions(methods, null, resolutionContext, variable, typeInformation),
+            variable
+        ];
 
         return lines.AsBlock(variable);
     }

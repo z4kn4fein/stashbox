@@ -41,9 +41,11 @@ internal static partial class ExpressionFactory
         ResolutionContext resolutionContext,
         TypeInformation typeInformation)
     {
-        var memberTypeInfo = member.AsTypeInformation(serviceRegistration, typeInformation,
-            resolutionContext.CurrentContainerContext.ContainerConfiguration);
+        var memberTypeInfo = member.AsTypeInformation(serviceRegistration, resolutionContext, typeInformation);
 
+        if (memberTypeInfo is { IsDependencyNameInherited: false, DependencyName: not null })
+            resolutionContext = resolutionContext.BeginNamedGraph(memberTypeInfo.DependencyName);
+        
         var injectionParameter = serviceRegistration?.Options.GetOrDefault<ExpandableArray<KeyValuePair<string, object?>>>(RegistrationOption.InjectionParameters)?.SelectInjectionParameterOrDefault(memberTypeInfo);
         if (injectionParameter != null) return injectionParameter;
 

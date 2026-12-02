@@ -44,6 +44,7 @@ public class ResolutionContext
     internal readonly IContainerContext RequestInitiatorContainerContext;
     internal readonly ResolutionBehavior RequestInitiatorResolutionBehavior;
     internal readonly int CurrentLifeSpan;
+    internal readonly object? CurrentDependencyName;
     internal readonly string? NameOfServiceLifeSpanValidatingAgainst;
     internal readonly bool PerResolutionRequestCacheEnabled;
     internal readonly bool UnknownTypeCheckDisabled;
@@ -92,6 +93,7 @@ public class ResolutionContext
         bool isRequestedFromRoot,
         bool nullResultAllowed,
         bool isValidationContext,
+        object? dependencyName,
         object[]? dependencyOverrides,
         ImmutableTree<Type, ImmutableBucket<Override>>? knownInstances,
         ParameterExpression[]? initialParameters)
@@ -115,6 +117,7 @@ public class ResolutionContext
         this.RequestContext = dependencyOverrides != null ? RequestContext.FromOverrides(dependencyOverrides) : RequestContext.Begin();
         this.IsValidationContext = isValidationContext;
         this.AutoLifetimeTracking = null;
+        this.CurrentDependencyName = dependencyName;
 
         this.ExpressionOverrides = dependencyOverrides == null && (knownInstances == null || knownInstances.IsEmpty)
             ? null
@@ -148,6 +151,7 @@ public class ResolutionContext
         bool isRequestedFromRoot,
         string? nameOfServiceLifeSpanValidatingAgainst,
         int currentLifeSpan,
+        object? currentDependencyName,
         bool perResolutionRequestCacheEnabled,
         bool unknownTypeCheckDisabled,
         bool shouldFallBackToRequestInitiatorContext,
@@ -172,6 +176,7 @@ public class ResolutionContext
         this.ParameterExpressions = parameterExpressions;
         this.NameOfServiceLifeSpanValidatingAgainst = nameOfServiceLifeSpanValidatingAgainst;
         this.CurrentLifeSpan = currentLifeSpan;
+        this.CurrentDependencyName = currentDependencyName;
         this.PerResolutionRequestCacheEnabled = perResolutionRequestCacheEnabled;
         this.UnknownTypeCheckDisabled = unknownTypeCheckDisabled;
         this.shouldFallBackToRequestInitiatorContext = shouldFallBackToRequestInitiatorContext;
@@ -214,6 +219,7 @@ public class ResolutionContext
         ResolutionBehavior resolutionBehavior,
         bool isRequestedFromRoot,
         bool nullResultAllowed,
+        object? dependencyName = null,
         object[]? dependencyOverrides = null,
         ImmutableTree<Type, ImmutableBucket<Override>>? knownInstances = null,
         ParameterExpression[]? initialParameters = null) =>
@@ -223,12 +229,13 @@ public class ResolutionContext
             isRequestedFromRoot,
             nullResultAllowed,
             false,
+            dependencyName,
             dependencyOverrides,
             knownInstances,
             initialParameters);
 
-    internal static ResolutionContext BeginValidationContext(IContainerContext currentContainerContext, ResolutionBehavior resolutionBehavior) =>
-        new(TypeCache.EmptyArray<object>(), currentContainerContext, resolutionBehavior, false, false, true, null, null, null);
+    internal static ResolutionContext BeginValidationContext(IContainerContext currentContainerContext, ResolutionBehavior resolutionBehavior, object? currentDependencyName) =>
+        new(TypeCache.EmptyArray<object>(), currentContainerContext, resolutionBehavior, false, false, true, currentDependencyName, null, null, null);
 
     internal ResolutionContext BeginParentContainerContext(IContainerContext currentContainerContext) =>
         this.Clone(currentContainerContext: currentContainerContext,
@@ -259,10 +266,12 @@ public class ResolutionContext
 
     internal ResolutionContext BeginUnknownTypeCheckDisabledContext() =>
         this.UnknownTypeCheckDisabled ? this : this.Clone(unknownTypeCheckDisabled: true);
+    
+    internal ResolutionContext BeginNamedGraph(object name) =>
+        this.Clone(currentDependencyName: name);
 
     internal ResolutionContext BeginContextWithFunctionParameters(ParameterExpression[] parameterExpressions) =>
-        this.Clone(parameterExpressions: new ExpandableArray<Pair<bool, ParameterExpression>[]>(this.ParameterExpressions)
-            {parameterExpressions.AsParameterPairs()}, perResolutionRequestCacheEnabled: false);
+        this.Clone(parameterExpressions: [.. this.ParameterExpressions, parameterExpressions.AsParameterPairs()], perResolutionRequestCacheEnabled: false);
 
     internal ResolutionContext BeginDecoratingContext(Type decoratingType, IEnumerable<ServiceRegistration> serviceRegistrations)
     {
@@ -271,7 +280,7 @@ public class ResolutionContext
         var decorators = new ExpandableArray<Type, Utils.Data.Stack<ServiceRegistration>>(this.RemainingDecorators);
         decorators.AddOrUpdate(decoratingType, newStack);
 
-        return this.Clone(currentDecorators: new ExpandableArray<ServiceRegistration>(this.CurrentDecorators) { current },
+        return this.Clone(currentDecorators: [.. this.CurrentDecorators, current],
             remainingDecorators: decorators);
     }
 
@@ -290,7 +299,7 @@ public class ResolutionContext
 
         if (knownInstances is { IsEmpty: false })
             foreach (var lateKnownInstance in knownInstances.Walk())
-                overrides.Add(lateKnownInstance.Key, new ExpandableArray<Override>(lateKnownInstance.Value.Repository));
+                overrides.Add(lateKnownInstance.Key, [.. lateKnownInstance.Value.Repository]);
 
         if (dependencyOverrides == null) return overrides;
 
@@ -336,6 +345,7 @@ public class ResolutionContext
         AutoLifetimeTracker? autoLifetimeTracker = null,
         string? nameOfServiceLifeSpanValidatingAgainst = null,
         int? currentLifeSpan = null,
+        object? currentDependencyName = null,
         bool? perResolutionRequestCacheEnabled = null,
         bool? unknownTypeCheckDisabled = null,
         bool? shouldFallBackToRequestInitiator = null,
@@ -363,6 +373,7 @@ public class ResolutionContext
             this.IsRequestedFromRoot,
             nameOfServiceLifeSpanValidatingAgainst ?? this.NameOfServiceLifeSpanValidatingAgainst,
             currentLifeSpan ?? this.CurrentLifeSpan,
+            currentDependencyName ?? this.CurrentDependencyName,
             perResolutionRequestCacheEnabled ?? this.PerResolutionRequestCacheEnabled,
             unknownTypeCheckDisabled ?? this.UnknownTypeCheckDisabled,
             shouldFallBackToRequestInitiator ?? this.shouldFallBackToRequestInitiatorContext,

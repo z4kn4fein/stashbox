@@ -47,10 +47,19 @@ internal class ResolutionStrategy : IResolutionStrategy
             return resolutionContext.RequestContextParameter.AsServiceContext();
         }
 
-        if (typeInformation is { HasDependencyNameAttribute: true, Parent.DependencyName: not null } &&
-            typeInformation.Parent.DependencyName.GetType() == typeInformation.Type)
-            return typeInformation.Parent.DependencyName.AsConstant().ConvertTo(typeInformation.Type)
-                .AsServiceContext();
+        if (typeInformation is { HasDependencyNameAttribute: true, Parent.DependencyName: not null })
+        {
+            if (typeInformation.Type.IsAssignableFrom(typeInformation.Parent.DependencyName.GetType()))
+            {
+                return typeInformation.Parent.DependencyName.AsConstant().ConvertTo(typeInformation.Type)
+                    .AsServiceContext();
+            }
+
+            if (resolutionContext.IsValidationContext)
+            {
+                return typeInformation.Type.AsDefault().AsServiceContext();
+            }
+        }
 
         if (typeInformation.IsDependency)
         {
@@ -190,9 +199,9 @@ internal class ResolutionStrategy : IResolutionStrategy
         if (typeInformation.Type.IsGenericTypeDefinition)
             return false;
 
-        if (typeInformation.Type == TypeCache<IDependencyResolver>.Type ||
+        if (typeInformation.DependencyName is null && (typeInformation.Type == TypeCache<IDependencyResolver>.Type ||
             typeInformation.Type == TypeCache<IServiceProvider>.Type ||
-            typeInformation.Type == TypeCache<IRequestContext>.Type)
+            typeInformation.Type == TypeCache<IRequestContext>.Type))
             return true;
 
         if (resolutionContext.CurrentContainerContext.RegistrationRepository.ContainsRegistration(typeInformation.Type,

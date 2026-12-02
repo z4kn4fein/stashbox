@@ -25,9 +25,11 @@ internal static partial class ExpressionFactory
         var paramLength = parameters.Length;
         for (var i = 0; i < paramLength; i++)
         {
-            var parameter = parameters[i].AsTypeInformation(method.DeclaringType, typeInformation, serviceRegistration,
-                resolutionContext.CurrentContainerContext.ContainerConfiguration);
+            var parameter = parameters[i].AsTypeInformation(method.DeclaringType, typeInformation, serviceRegistration, resolutionContext);
 
+            if (parameter is { IsDependencyNameInherited: false, DependencyName: not null })
+                resolutionContext = resolutionContext.BeginNamedGraph(parameter.DependencyName);
+            
             var injectionParameter = serviceRegistration?.Options.GetOrDefault<ExpandableArray<KeyValuePair<string, object?>>>(RegistrationOption.InjectionParameters)?.SelectInjectionParameterOrDefault(parameter);
             if (injectionParameter != null) yield return injectionParameter;
 
@@ -139,8 +141,10 @@ internal static partial class ExpressionFactory
         failedParameter = TypeInformation.Empty;
         for (var i = 0; i < paramLength; i++)
         {
-            var parameter = parameters[i].AsTypeInformation(method.DeclaringType, typeInformation, serviceRegistration,
-                resolutionContext.CurrentContainerContext.ContainerConfiguration);
+            var parameter = parameters[i].AsTypeInformation(method.DeclaringType, typeInformation, serviceRegistration, resolutionContext);
+            
+            if (parameter is { IsDependencyNameInherited: false, DependencyName: not null })
+                resolutionContext = resolutionContext.BeginNamedGraph(parameter.DependencyName);
 
             var injectionParameter = serviceRegistration?.Options.GetOrDefault<ExpandableArray<KeyValuePair<string, object?>>>(RegistrationOption.InjectionParameters)?.SelectInjectionParameterOrDefault(parameter);
             if (injectionParameter != null)

@@ -15,48 +15,76 @@ namespace System.Linq.Expressions;
 /// </summary>
 public static class ExpressionExtensions
 {
-    private static Expression PostProcess(this Expression expression)
-    {
-        if (expression.NodeType == ExpressionType.Convert &&
-            expression is UnaryExpression unaryExpression &&
-            unaryExpression.Operand.Type == TypeCache<object>.Type)
-            return unaryExpression;
-
-        return expression.Type.IsValueType ? expression.ConvertTo(TypeCache<object>.Type) : expression;
-    }
-
-    /// <summary>
-    /// Compiles an <see cref="Expression"/> to a <see cref="Func{T1, T2, TResult}"/> of <see cref="IResolutionScope"/>, <see cref="IRequestContext"/>, and <see cref="object"/>.
-    /// </summary>
     /// <param name="expression">The expression.</param>
-    /// <param name="resolutionContext">The resolution context.</param>
-    /// <param name="containerConfiguration">The container configuration.</param>
-    /// <returns>The compiled delegate.</returns>
-    public static Func<IResolutionScope, IRequestContext, object> CompileDelegate(this Expression expression,
-        ResolutionContext resolutionContext, ContainerConfiguration containerConfiguration)
+    extension(Expression expression)
     {
-        expression = expression.PostProcess();
-        if (expression is ConstantExpression { Value: { } } constantExpression)
+        private Expression PostProcess()
         {
-            var instance = constantExpression.Value;
-            return (_, _) => instance;
+            if (expression.NodeType == ExpressionType.Convert &&
+                expression is UnaryExpression unaryExpression &&
+                unaryExpression.Operand.Type == TypeCache<object>.Type)
+                return unaryExpression;
+
+            return expression.Type.IsValueType ? expression.ConvertTo(TypeCache<object>.Type) : expression;
         }
 
-        if (!resolutionContext.DefinedVariables.IsEmpty)
+        /// <summary>
+        /// Compiles an <see cref="Expression"/> to a <see cref="Func{T1, T2, TResult}"/> of <see cref="IResolutionScope"/>, <see cref="IRequestContext"/>, and <see cref="object"/>.
+        /// </summary>
+        /// <param name="resolutionContext">The resolution context.</param>
+        /// <param name="containerConfiguration">The container configuration.</param>
+        /// <returns>The compiled delegate.</returns>
+        public Func<IResolutionScope, IRequestContext, object> CompileDelegate(ResolutionContext resolutionContext, ContainerConfiguration containerConfiguration)
         {
-            resolutionContext.SingleInstructions.Add(expression);
-            expression = resolutionContext.SingleInstructions.AsBlock(resolutionContext.DefinedVariables.Walk());
+            expression = expression.PostProcess();
+            if (expression is ConstantExpression { Value: not null } constantExpression)
+            {
+                var instance = constantExpression.Value;
+                return (_, _) => instance;
+            }
+
+            if (!resolutionContext.DefinedVariables.IsEmpty)
+            {
+                resolutionContext.SingleInstructions.Add(expression);
+                expression = resolutionContext.SingleInstructions.AsBlock(resolutionContext.DefinedVariables.Walk());
+            }
+
+            if (containerConfiguration.ExternalExpressionCompiler != null)
+                return (Func<IResolutionScope, IRequestContext, object>)containerConfiguration.ExternalExpressionCompiler(
+                    expression.AsLambda(resolutionContext.CurrentScopeParameter, resolutionContext.RequestContextParameter));
+
+            if (!expression.TryEmit(out var factory, TypeCache<Func<IResolutionScope, IRequestContext, object>>.Type, TypeCache<object>.Type,
+                    resolutionContext.CurrentScopeParameter, resolutionContext.RequestContextParameter))
+                factory = expression.AsLambda(resolutionContext.CurrentScopeParameter, resolutionContext.RequestContextParameter).Compile();
+
+            return (Func<IResolutionScope, IRequestContext, object>)factory!;
         }
 
-        if (containerConfiguration.ExternalExpressionCompiler != null)
-            return (Func<IResolutionScope, IRequestContext, object>)containerConfiguration.ExternalExpressionCompiler(
-                expression.AsLambda(resolutionContext.CurrentScopeParameter, resolutionContext.RequestContextParameter));
+        /// <summary>
+        /// Compiles an <see cref="Expression"/> to a <see cref="Func{T,R}"/> of <see cref="IResolutionScope"/>, <see cref="IRequestContext"/>, and <see cref="Delegate"/>.
+        /// </summary>
+        /// <param name="resolutionContext">The resolution context.</param>
+        /// <param name="containerConfiguration">The container configuration.</param>
+        /// <returns>The compiled delegate.</returns>
+        public Func<IResolutionScope, IRequestContext, Delegate> CompileDynamicDelegate(ResolutionContext resolutionContext, ContainerConfiguration containerConfiguration)
+        {
+            expression = expression.PostProcess();
+            if (!resolutionContext.DefinedVariables.IsEmpty)
+            {
+                resolutionContext.SingleInstructions.Add(expression);
+                expression = resolutionContext.SingleInstructions.AsBlock(resolutionContext.DefinedVariables.Walk());
+            }
 
-        if (!expression.TryEmit(out var factory, TypeCache<Func<IResolutionScope, IRequestContext, object>>.Type, TypeCache<object>.Type,
-                resolutionContext.CurrentScopeParameter, resolutionContext.RequestContextParameter))
-            factory = expression.AsLambda(resolutionContext.CurrentScopeParameter, resolutionContext.RequestContextParameter).Compile();
+            if (containerConfiguration.ExternalExpressionCompiler != null)
+                return (Func<IResolutionScope, IRequestContext, Delegate>)containerConfiguration.ExternalExpressionCompiler(
+                    expression.AsLambda(resolutionContext.CurrentScopeParameter, resolutionContext.RequestContextParameter));
 
-        return (Func<IResolutionScope, IRequestContext, object>)factory!;
+            if (!expression.TryEmit(out var factory, TypeCache<Func<IResolutionScope, IRequestContext, Delegate>>.Type, TypeCache<Delegate>.Type,
+                    resolutionContext.CurrentScopeParameter, resolutionContext.RequestContextParameter))
+                factory = expression.AsLambda<Func<IResolutionScope, IRequestContext, Delegate>>(resolutionContext.CurrentScopeParameter, resolutionContext.RequestContextParameter).Compile();
+
+            return (Func<IResolutionScope, IRequestContext, Delegate>)factory!;
+        }
     }
 
     /// <summary>
@@ -70,34 +98,6 @@ public static class ExpressionExtensions
             throw new InvalidOperationException("Could not compile the given expression!");
 
         return result!;
-    }
-
-    /// <summary>
-    /// Compiles an <see cref="Expression"/> to a <see cref="Func{T,R}"/> of <see cref="IResolutionScope"/>, <see cref="IRequestContext"/>, and <see cref="Delegate"/>.
-    /// </summary>
-    /// <param name="expression">The expression.</param>
-    /// <param name="resolutionContext">The resolution context.</param>
-    /// <param name="containerConfiguration">The container configuration.</param>
-    /// <returns>The compiled delegate.</returns>
-    public static Func<IResolutionScope, IRequestContext, Delegate> CompileDynamicDelegate(this Expression expression,
-        ResolutionContext resolutionContext, ContainerConfiguration containerConfiguration)
-    {
-        expression = expression.PostProcess();
-        if (!resolutionContext.DefinedVariables.IsEmpty)
-        {
-            resolutionContext.SingleInstructions.Add(expression);
-            expression = resolutionContext.SingleInstructions.AsBlock(resolutionContext.DefinedVariables.Walk());
-        }
-
-        if (containerConfiguration.ExternalExpressionCompiler != null)
-            return (Func<IResolutionScope, IRequestContext, Delegate>)containerConfiguration.ExternalExpressionCompiler(
-                expression.AsLambda(resolutionContext.CurrentScopeParameter, resolutionContext.RequestContextParameter));
-
-        if (!expression.TryEmit(out var factory, TypeCache<Func<IResolutionScope, IRequestContext, Delegate>>.Type, TypeCache<Delegate>.Type,
-                resolutionContext.CurrentScopeParameter, resolutionContext.RequestContextParameter))
-            factory = expression.AsLambda<Func<IResolutionScope, IRequestContext, Delegate>>(resolutionContext.CurrentScopeParameter, resolutionContext.RequestContextParameter).Compile();
-
-        return (Func<IResolutionScope, IRequestContext, Delegate>)factory!;
     }
 
     /// <summary>
@@ -176,132 +176,181 @@ public static class ExpressionExtensions
     public static BlockExpression AsBlock(this IEnumerable<Expression> expressions, params ParameterExpression[] variables) =>
         Expression.Block(variables, expressions);
 
-    internal static BlockExpression AsBlock(this ExpandableArray<Expression> expressions, params ParameterExpression[] variables) =>
-        Expression.Block(variables, expressions);
+    extension(ExpandableArray<Expression> expressions)
+    {
+        internal BlockExpression AsBlock(params ParameterExpression[] variables) =>
+            Expression.Block(variables, expressions);
 
-    private static BlockExpression AsBlock(this ExpandableArray<Expression> expressions, IEnumerable<ParameterExpression> variables) =>
-        Expression.Block(variables, expressions);
+        private BlockExpression AsBlock(IEnumerable<ParameterExpression> variables) =>
+            Expression.Block(variables, expressions);
+    }
 
-    /// <summary>
-    /// Constructs a lambda expression from an expression and parameters, => Expression.Lambda(expression, parameters)
-    /// </summary>
     /// <param name="expression">The expression.</param>
-    /// <param name="parameters">The parameters.</param>
-    /// <returns>The lambda expression.</returns>
-    public static LambdaExpression AsLambda(this Expression expression, params ParameterExpression[] parameters) =>
-        Expression.Lambda(expression, parameters);
+    extension(Expression expression)
+    {
+        /// <summary>
+        /// Constructs a lambda expression from an expression and parameters, => Expression.Lambda(expression, parameters)
+        /// </summary>
+        /// <param name="parameters">The parameters.</param>
+        /// <returns>The lambda expression.</returns>
+        public LambdaExpression AsLambda(params ParameterExpression[] parameters) =>
+            Expression.Lambda(expression, parameters);
 
-    /// <summary>
-    /// Constructs a lambda expression from an expression and parameters, => Expression.Lambda(expression, parameters)
-    /// </summary>
-    /// <param name="expression">The expression.</param>
-    /// <param name="delegateType">The type of the delegate.</param>
-    /// <param name="parameters">The parameters.</param>
-    /// <returns>The lambda expression.</returns>
-    public static LambdaExpression AsLambda(this Expression expression, Type delegateType, IEnumerable<ParameterExpression> parameters) =>
-        Expression.Lambda(delegateType, expression, parameters);
+        /// <summary>
+        /// Constructs a lambda expression from an expression and parameters, => Expression.Lambda(expression, parameters)
+        /// </summary>
+        /// <param name="delegateType">The type of the delegate.</param>
+        /// <param name="parameters">The parameters.</param>
+        /// <returns>The lambda expression.</returns>
+        public LambdaExpression AsLambda(Type delegateType, IEnumerable<ParameterExpression> parameters) =>
+            Expression.Lambda(delegateType, expression, parameters);
 
-    /// <summary>
-    /// Constructs a lambda expression from an expression and parameters, => Expression.Lambda(expression, parameters)
-    /// </summary>
-    /// <param name="expression">The expression.</param>
-    /// <param name="delegateType">The type of the delegate.</param>
-    /// <param name="parameters">The parameters.</param>
-    /// <returns>The lambda expression.</returns>
-    public static LambdaExpression AsLambda(this Expression expression, Type delegateType, params ParameterExpression[] parameters) =>
-        Expression.Lambda(delegateType, expression, parameters);
+        /// <summary>
+        /// Constructs a lambda expression from an expression and parameters, => Expression.Lambda(expression, parameters)
+        /// </summary>
+        /// <param name="delegateType">The type of the delegate.</param>
+        /// <param name="parameters">The parameters.</param>
+        /// <returns>The lambda expression.</returns>
+        public LambdaExpression AsLambda(Type delegateType, params ParameterExpression[] parameters) =>
+            Expression.Lambda(delegateType, expression, parameters);
 
-    /// <summary>
-    /// Constructs a lambda expression from an expression and parameters, => Expression.Lambda(expression, parameters)
-    /// </summary>
-    /// <param name="expression">The expression.</param>
-    /// <param name="parameters">The parameters.</param>
-    /// <returns>The lambda expression.</returns>
-    public static LambdaExpression AsLambda(this Expression expression, IEnumerable<ParameterExpression> parameters) =>
-        Expression.Lambda(expression, parameters);
+        /// <summary>
+        /// Constructs a lambda expression from an expression and parameters, => Expression.Lambda(expression, parameters)
+        /// </summary>
+        /// <param name="parameters">The parameters.</param>
+        /// <returns>The lambda expression.</returns>
+        public LambdaExpression AsLambda(IEnumerable<ParameterExpression> parameters) =>
+            Expression.Lambda(expression, parameters);
 
-    /// <summary>
-    /// Constructs a lambda expression from an expression and parameters, => Expression.Lambda{TDelegate}(expression, parameters)
-    /// </summary>
-    /// <param name="expression">The expression.</param>
-    /// <param name="parameters">The parameters.</param>
-    /// <returns>The lambda expression.</returns>
-    public static Expression<TDelegate> AsLambda<TDelegate>(this Expression expression, params ParameterExpression[] parameters) =>
-        Expression.Lambda<TDelegate>(expression, parameters);
+        /// <summary>
+        /// Constructs a lambda expression from an expression and parameters, => Expression.Lambda{TDelegate}(expression, parameters)
+        /// </summary>
+        /// <param name="parameters">The parameters.</param>
+        /// <returns>The lambda expression.</returns>
+        public Expression<TDelegate> AsLambda<TDelegate>(params ParameterExpression[] parameters) =>
+            Expression.Lambda<TDelegate>(expression, parameters);
+        
+        /// <summary>
+        /// Constructs a method call expression from a target expression, method info and parameters, => Expression.Call(target, methodInfo, parameters)
+        /// </summary>
+        /// <param name="methodInfo">The method info.</param>
+        /// <param name="parameters">The parameters.</param>
+        /// <returns>The call expression.</returns>
+        public MethodCallExpression CallMethod(MethodInfo methodInfo, params Expression[] parameters) =>
+            Expression.Call(expression, methodInfo, parameters);
 
-    /// <summary>
-    /// Constructs a variable expression from a type, => Expression.Variable(type, name)
-    /// </summary>
+        /// <summary>
+        /// Constructs a method call expression from a target expression, method info and parameters, => Expression.Call(target, methodInfo, parameters)
+        /// </summary>
+        /// <param name="methodInfo">The method info.</param>
+        /// <param name="parameters">The parameters.</param>
+        /// <returns>The call expression.</returns>
+        public MethodCallExpression CallMethod(MethodInfo methodInfo, IEnumerable<Expression> parameters) =>
+            Expression.Call(expression, methodInfo, parameters);
+        /// <summary>
+        /// Constructs a member access expression, => Expression.Property(expression, prop) or Expression.Field(expression, field)
+        /// </summary>
+        /// <param name="memberInfo">The property or field info.</param>
+        /// <returns>The member access expression.</returns>
+        public MemberExpression Member(MemberInfo memberInfo) =>
+            memberInfo is PropertyInfo prop ? Expression.Property(expression, prop) : Expression.Field(expression, (FieldInfo)memberInfo);
+
+        /// <summary>
+        /// Constructs a property access expression, => Expression.Property(expression, prop)
+        /// </summary>
+        /// <param name="propertyInfo">The property info.</param>
+        /// <returns>The property access expression.</returns>
+        public MemberExpression Prop(PropertyInfo propertyInfo) =>
+            Expression.Property(expression, propertyInfo);
+        
+        /// <summary>
+        /// Constructs a member init expression, => Expression.MemberInit(expression, bindings)
+        /// </summary>
+        /// <param name="bindings">The member bindings.</param>
+        /// <returns>The member init expression.</returns>
+        public MemberInitExpression InitMembers(IEnumerable<MemberBinding> bindings) =>
+            Expression.MemberInit((NewExpression)expression, bindings);
+
+        /// <summary>
+        /// Constructs a member init expression, => Expression.MemberInit(expression, bindings)
+        /// </summary>
+        /// <param name="bindings">The member bindings.</param>
+        /// <returns>The member init expression.</returns>
+        public MemberInitExpression InitMembers(params MemberBinding[] bindings) =>
+            Expression.MemberInit((NewExpression)expression, bindings);
+    }
+
     /// <param name="type">The type.</param>
-    /// <param name="name">The name.</param>
-    /// <returns>The variable expression.</returns>
-    public static ParameterExpression AsVariable(this Type type, string? name = null) => Expression.Variable(type, name);
+    extension(Type type)
+    {
+        /// <summary>
+        /// Constructs a variable expression from a type, => Expression.Variable(type, name)
+        /// </summary>
+        /// <param name="name">The name.</param>
+        /// <returns>The variable expression.</returns>
+        public ParameterExpression AsVariable(string? name = null) => Expression.Variable(type, name);
 
-    /// <summary>
-    /// Constructs a parameter expression from a type, => Expression.Parameter(type, name)
-    /// </summary>
-    /// <param name="type">The type.</param>
-    /// <param name="name">The name.</param>
-    /// <returns>The parameter expression.</returns>
-    public static ParameterExpression AsParameter(this Type type, string? name = null) => Expression.Parameter(type, name);
+        /// <summary>
+        /// Constructs a parameter expression from a type, => Expression.Parameter(type, name)
+        /// </summary>
+        /// <param name="name">The name.</param>
+        /// <returns>The parameter expression.</returns>
+        public ParameterExpression AsParameter(string? name = null) => Expression.Parameter(type, name);
 
-    /// <summary>
-    /// Constructs a static method call expression from a <see cref="MethodInfo"/> and its parameters, => Expression.Call(methodInfo, parameters)
-    /// </summary>
+        /// <summary>
+        /// Constructs a new array expression, => Expression.NewArrayInit(type, initializerExpressions)
+        /// </summary>
+        /// <param name="initializerExpressions">The element initializer expressions.</param>
+        /// <returns>The new array expression.</returns>
+        public NewArrayExpression InitNewArray(params Expression[] initializerExpressions) =>
+            Expression.NewArrayInit(type, initializerExpressions);
+
+        /// <summary>
+        /// Constructs a new array expression, => Expression.NewArrayInit(type, initializerExpressions)
+        /// </summary>
+        /// <param name="initializerExpressions">The element initializer expressions.</param>
+        /// <returns>The new array expression.</returns>
+        public NewArrayExpression InitNewArray(IEnumerable<Expression> initializerExpressions) =>
+            Expression.NewArrayInit(type, initializerExpressions);
+    }
+
     /// <param name="methodInfo">The static method info.</param>
-    /// <param name="parameters">The parameters.</param>
-    /// <returns>The call expression.</returns>
-    public static MethodCallExpression CallStaticMethod(this MethodInfo methodInfo, params Expression[] parameters) =>
-        Expression.Call(methodInfo, parameters);
+    extension(MethodInfo methodInfo)
+    {
+        /// <summary>
+        /// Constructs a static method call expression from a <see cref="MethodInfo"/> and its parameters, => Expression.Call(methodInfo, parameters)
+        /// </summary>
+        /// <param name="parameters">The parameters.</param>
+        /// <returns>The call expression.</returns>
+        public MethodCallExpression CallStaticMethod(params Expression[] parameters) =>
+            Expression.Call(methodInfo, parameters);
 
-    /// <summary>
-    /// Constructs a static method call expression from a <see cref="MethodInfo"/> and its parameters, => Expression.Call(methodInfo, parameters)
-    /// </summary>
-    /// <param name="methodInfo">The static method info.</param>
-    /// <param name="parameters">The parameters.</param>
-    /// <returns>The call expression.</returns>
-    public static MethodCallExpression CallStaticMethod(this MethodInfo methodInfo, IEnumerable<Expression> parameters) =>
-        Expression.Call(methodInfo, parameters);
+        /// <summary>
+        /// Constructs a static method call expression from a <see cref="MethodInfo"/> and its parameters, => Expression.Call(methodInfo, parameters)
+        /// </summary>
+        /// <param name="parameters">The parameters.</param>
+        /// <returns>The call expression.</returns>
+        public MethodCallExpression CallStaticMethod(IEnumerable<Expression> parameters) =>
+            Expression.Call(methodInfo, parameters);
+        
+        /// <summary>
+        /// Constructs a method call expression from a target expression, method info and parameters, => Expression.Call(target, methodInfo, parameters)
+        /// </summary>
+        /// <param name="target">The target expression.</param>
+        /// <param name="parameters">The parameters.</param>
+        /// <returns>The call expression.</returns>
+        public MethodCallExpression CallMethod(Expression target, params Expression[] parameters) =>
+            target.CallMethod(methodInfo, parameters);
 
-    /// <summary>
-    /// Constructs a method call expression from a target expression, method info and parameters, => Expression.Call(target, methodInfo, parameters)
-    /// </summary>
-    /// <param name="target">The target expression.</param>
-    /// <param name="methodInfo">The method info.</param>
-    /// <param name="parameters">The parameters.</param>
-    /// <returns>The call expression.</returns>
-    public static MethodCallExpression CallMethod(this Expression target, MethodInfo methodInfo, params Expression[] parameters) =>
-        Expression.Call(target, methodInfo, parameters);
-
-    /// <summary>
-    /// Constructs a method call expression from a target expression, method info and parameters, => Expression.Call(target, methodInfo, parameters)
-    /// </summary>
-    /// <param name="target">The target expression.</param>
-    /// <param name="methodInfo">The method info.</param>
-    /// <param name="parameters">The parameters.</param>
-    /// <returns>The call expression.</returns>
-    public static MethodCallExpression CallMethod(this Expression target, MethodInfo methodInfo, IEnumerable<Expression> parameters) =>
-        Expression.Call(target, methodInfo, parameters);
-
-    /// <summary>
-    /// Constructs a method call expression from a target expression, method info and parameters, => Expression.Call(target, methodInfo, parameters)
-    /// </summary>
-    /// <param name="target">The target expression.</param>
-    /// <param name="methodInfo">The method info.</param>
-    /// <param name="parameters">The parameters.</param>
-    /// <returns>The call expression.</returns>
-    public static MethodCallExpression CallMethod(this MethodInfo methodInfo, Expression target, params Expression[] parameters) =>
-        target.CallMethod(methodInfo, parameters);
-
-    /// <summary>
-    /// Constructs a method call expression from a target expression, method info and parameters, => Expression.Call(target, methodInfo, parameters)
-    /// </summary>
-    /// <param name="target">The target expression.</param>
-    /// <param name="methodInfo">The method info.</param>
-    /// <param name="parameters">The parameters.</param>
-    /// <returns>The call expression.</returns>
-    public static MethodCallExpression CallMethod(this MethodInfo methodInfo, Expression target, IEnumerable<Expression> parameters) =>
-        target.CallMethod(methodInfo, parameters);
+        /// <summary>
+        /// Constructs a method call expression from a target expression, method info and parameters, => Expression.Call(target, methodInfo, parameters)
+        /// </summary>
+        /// <param name="target">The target expression.</param>
+        /// <param name="parameters">The parameters.</param>
+        /// <returns>The call expression.</returns>
+        public MethodCallExpression CallMethod(Expression target, IEnumerable<Expression> parameters) =>
+            target.CallMethod(methodInfo, parameters);
+    }
 
     /// <summary>
     /// Constructs a convert expression, => Expression.Convert(expression, type)
@@ -320,59 +369,45 @@ public static class ExpressionExtensions
     public static InvocationExpression InvokeLambda(this LambdaExpression expression, params Expression[] parameters) =>
         Expression.Invoke(expression, parameters);
 
-    /// <summary>
-    /// Constructs an invocation expression, => Expression.Invoke(delegate.AsConstant(), parameters)
-    /// </summary>
     /// <param name="delegate">The delegate to invoke.</param>
-    /// <param name="parameters">The delegate parameters.</param>
-    /// <returns>The invocation expression.</returns>
-    public static InvocationExpression InvokeDelegate(this Delegate @delegate, params Expression[] parameters) =>
-        Expression.Invoke(@delegate.AsConstant(), parameters);
+    extension(Delegate @delegate)
+    {
+        /// <summary>
+        /// Constructs an invocation expression, => Expression.Invoke(delegate.AsConstant(), parameters)
+        /// </summary>
+        /// <param name="parameters">The delegate parameters.</param>
+        /// <returns>The invocation expression.</returns>
+        public InvocationExpression InvokeDelegate(params Expression[] parameters) =>
+            Expression.Invoke(@delegate.AsConstant(), parameters);
 
-    /// <summary>
-    /// Constructs an invocation expression, => Expression.Invoke(delegate.AsConstant(), parameters)
-    /// </summary>
-    /// <param name="delegate">The delegate to invoke.</param>
-    /// <param name="parameters">The delegate parameters.</param>
-    /// <returns>The invocation expression.</returns>
-    public static InvocationExpression InvokeDelegate(this Delegate @delegate, IEnumerable<Expression> parameters) =>
-        Expression.Invoke(@delegate.AsConstant(), parameters);
+        /// <summary>
+        /// Constructs an invocation expression, => Expression.Invoke(delegate.AsConstant(), parameters)
+        /// </summary>
+        /// <param name="parameters">The delegate parameters.</param>
+        /// <returns>The invocation expression.</returns>
+        public InvocationExpression InvokeDelegate(IEnumerable<Expression> parameters) =>
+            Expression.Invoke(@delegate.AsConstant(), parameters);
+    }
 
-    /// <summary>
-    /// Constructs an new expression, => Expression.New(constructor, arguments)
-    /// </summary>
     /// <param name="constructor">The constructor info.</param>
-    /// <param name="arguments">The arguments.</param>
-    /// <returns>The new expression.</returns>
-    public static NewExpression MakeNew(this ConstructorInfo constructor, IEnumerable<Expression> arguments) =>
-        Expression.New(constructor, arguments);
+    extension(ConstructorInfo constructor)
+    {
+        /// <summary>
+        /// Constructs an new expression, => Expression.New(constructor, arguments)
+        /// </summary>
+        /// <param name="arguments">The arguments.</param>
+        /// <returns>The new expression.</returns>
+        public NewExpression MakeNew(IEnumerable<Expression> arguments) =>
+            Expression.New(constructor, arguments);
 
-    /// <summary>
-    /// Constructs an new expression, => Expression.New(constructor, arguments)
-    /// </summary>
-    /// <param name="constructor">The constructor info.</param>
-    /// <param name="arguments">The arguments.</param>
-    /// <returns>The new expression.</returns>
-    public static NewExpression MakeNew(this ConstructorInfo constructor, params Expression[] arguments) =>
-        Expression.New(constructor, arguments);
-
-    /// <summary>
-    /// Constructs a member access expression, => Expression.Property(expression, prop) or Expression.Field(expression, field)
-    /// </summary>
-    /// <param name="expression">The target expression.</param>
-    /// <param name="memberInfo">The property or field info.</param>
-    /// <returns>The member access expression.</returns>
-    public static MemberExpression Member(this Expression expression, MemberInfo memberInfo) =>
-        memberInfo is PropertyInfo prop ? Expression.Property(expression, prop) : Expression.Field(expression, (FieldInfo)memberInfo);
-
-    /// <summary>
-    /// Constructs a property access expression, => Expression.Property(expression, prop)
-    /// </summary>
-    /// <param name="expression">The target expression.</param>
-    /// <param name="propertyInfo">The property info.</param>
-    /// <returns>The property access expression.</returns>
-    public static MemberExpression Prop(this Expression expression, PropertyInfo propertyInfo) =>
-        Expression.Property(expression, propertyInfo);
+        /// <summary>
+        /// Constructs an new expression, => Expression.New(constructor, arguments)
+        /// </summary>
+        /// <param name="arguments">The arguments.</param>
+        /// <returns>The new expression.</returns>
+        public NewExpression MakeNew(params Expression[] arguments) =>
+            Expression.New(constructor, arguments);
+    }
 
     /// <summary>
     /// Constructs a property access expression, => Expression.Property(expression, prop)
@@ -382,40 +417,4 @@ public static class ExpressionExtensions
     /// <returns>The property access expression.</returns>
     public static MemberExpression Access(this PropertyInfo propertyInfo, Expression expression) =>
         Expression.Property(expression, propertyInfo);
-
-    /// <summary>
-    /// Constructs a member init expression, => Expression.MemberInit(expression, bindings)
-    /// </summary>
-    /// <param name="expression">The expression.</param>
-    /// <param name="bindings">The member bindings.</param>
-    /// <returns>The member init expression.</returns>
-    public static MemberInitExpression InitMembers(this Expression expression, IEnumerable<MemberBinding> bindings) =>
-        Expression.MemberInit((NewExpression)expression, bindings);
-
-    /// <summary>
-    /// Constructs a member init expression, => Expression.MemberInit(expression, bindings)
-    /// </summary>
-    /// <param name="expression">The expression.</param>
-    /// <param name="bindings">The member bindings.</param>
-    /// <returns>The member init expression.</returns>
-    public static MemberInitExpression InitMembers(this Expression expression, params MemberBinding[] bindings) =>
-        Expression.MemberInit((NewExpression)expression, bindings);
-
-    /// <summary>
-    /// Constructs a new array expression, => Expression.NewArrayInit(type, initializerExpressions)
-    /// </summary>
-    /// <param name="type">The type.</param>
-    /// <param name="initializerExpressions">The element initializer expressions.</param>
-    /// <returns>The new array expression.</returns>
-    public static NewArrayExpression InitNewArray(this Type type, params Expression[] initializerExpressions) =>
-        Expression.NewArrayInit(type, initializerExpressions);
-
-    /// <summary>
-    /// Constructs a new array expression, => Expression.NewArrayInit(type, initializerExpressions)
-    /// </summary>
-    /// <param name="type">The type.</param>
-    /// <param name="initializerExpressions">The element initializer expressions.</param>
-    /// <returns>The new array expression.</returns>
-    public static NewArrayExpression InitNewArray(this Type type, IEnumerable<Expression> initializerExpressions) =>
-        Expression.NewArrayInit(type, initializerExpressions);
 }

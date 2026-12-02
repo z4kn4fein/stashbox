@@ -7,7 +7,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Linq.Expressions;
-using Stashbox.Utils.Data;
 
 namespace Stashbox;
 
@@ -150,7 +149,7 @@ internal partial class ResolutionScope
             throw new ArgumentException($"The given type ({type.FullName}) could not be activated on the fly by the container.");
 
         var resolutionContext = ResolutionContext.BeginTopLevelContext(this.GetActiveScopeNames(), this.containerContext, resolutionBehavior, this.ParentScope == null,
-            false, arguments, this.lateKnownInstances);
+            false, null, arguments, this.lateKnownInstances);
         var expression = ExpressionFactory.ConstructExpression(resolutionContext, new TypeInformation(type, null));
         return expression?.CompileDelegate(resolutionContext, this.containerContext.ContainerConfiguration)(this,
             resolutionContext.RequestConfiguration.RequiresRequestContext
@@ -212,13 +211,13 @@ internal partial class ResolutionScope
 
         return this.delegateCache.ServiceDelegates.Walk().SelectMany(d => d.Value.Walk().Select(e =>
             new DelegateCacheEntry(d.Key, e.Value.ServiceFactory, e.Value.NamedFactories?.Walk().Select(n =>
-                new NamedCacheEntry(n.Key, n.Value)), (ResolutionBehavior)e.Key)).OrderBy(c => c.ServiceType.FullName));
+                new NamedCacheEntry(n.Key, n.Value)), (ResolutionBehavior)e.Key)).OrderBy(c => c.ServiceType.FullName, StringComparer.Ordinal));
     }
 
     private object BuildAndResolveService(Type type, object? name, object[]? dependencyOverrides, ResolutionBehavior resolutionBehavior)
     {
         var resolutionContext = ResolutionContext.BeginTopLevelContext(this.GetActiveScopeNames(), this.containerContext,
-            resolutionBehavior, this.ParentScope == null, nullResultAllowed: false, dependencyOverrides, this.lateKnownInstances);
+            resolutionBehavior, this.ParentScope == null, nullResultAllowed: false, name, dependencyOverrides, this.lateKnownInstances);
 
         var serviceContext = this.containerContext.ResolutionStrategy
             .BuildExpressionForType(resolutionContext, new TypeInformation(type, name));
@@ -234,7 +233,7 @@ internal partial class ResolutionScope
     private object? BuildAndResolveServiceOrDefault(Type type, object? name, object[]? dependencyOverrides, ResolutionBehavior resolutionBehavior)
     {
         var resolutionContext = ResolutionContext.BeginTopLevelContext(this.GetActiveScopeNames(), this.containerContext,
-            resolutionBehavior, this.ParentScope == null, nullResultAllowed: true, dependencyOverrides, this.lateKnownInstances);
+            resolutionBehavior, this.ParentScope == null, nullResultAllowed: true, name, dependencyOverrides, this.lateKnownInstances);
 
         var serviceContext = this.containerContext.ResolutionStrategy.BuildExpressionForType(resolutionContext, new TypeInformation(type, name));
         if (serviceContext.IsEmpty())

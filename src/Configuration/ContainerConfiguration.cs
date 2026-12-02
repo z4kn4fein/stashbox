@@ -6,7 +6,6 @@ using System.Collections.Generic;
 using System.Linq.Expressions;
 using System.Reflection;
 using Stashbox.Exceptions;
-using Stashbox.Utils;
 using Stashbox.Utils.Data;
 
 namespace Stashbox.Configuration;
@@ -129,7 +128,7 @@ public class ContainerConfiguration
     
     internal ExpandableArray<Type>? AdditionalDependencyNameAttributeTypes { get; set; }
     
-    internal ExpandableArray<Type>? AdditionalDependencyAttributeTypes { get; set; }
+    internal ExpandableArray<IAdditionalDependencyAttributeInfo>? AdditionalDependencyAttributeTypes { get; set; }
 
     /// <summary>
     /// A delegate to use external expression compilers.
@@ -160,7 +159,7 @@ public class ContainerConfiguration
         object? universalName,
         Type? externalResolutionFailedExceptionType,
         ExpandableArray<Type>? additionalDependencyNameAttributeTypes,
-        ExpandableArray<Type>? additionalDependencyAttributeTypes)
+        ExpandableArray<IAdditionalDependencyAttributeInfo>? additionalDependencyAttributeTypes)
     {
         this.TrackTransientsForDisposalEnabled = trackTransientsForDisposalEnabled;
         this.RegistrationBehavior = registrationBehavior;
@@ -211,4 +210,21 @@ public class ContainerConfiguration
             this.ExternalResolutionFailedExceptionType,
             this.AdditionalDependencyNameAttributeTypes,
             this.AdditionalDependencyAttributeTypes);
+}
+
+internal interface IAdditionalDependencyAttributeInfo
+{
+    Type AttributeType { get; }
+    object? ExtractName(object attribute);
+    bool IsInheriting(object attribute);
+}
+
+internal class AdditionalDependencyAttributeInfo<TAttribute>(
+    Type attributeType,
+    Func<TAttribute, object?> nameExtractor,
+    Func<TAttribute, bool>? isInheritingExtractor) : IAdditionalDependencyAttributeInfo
+{
+    public Type AttributeType { get; } = attributeType;
+    public object? ExtractName(object attribute) => attribute is not TAttribute attr ? null : nameExtractor(attr);
+    public bool IsInheriting(object attribute) => attribute is TAttribute attr && (isInheritingExtractor?.Invoke(attr) ?? false);
 }

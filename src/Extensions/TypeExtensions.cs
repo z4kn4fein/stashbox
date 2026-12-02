@@ -15,320 +15,306 @@ namespace System;
 
 internal static class TypeExtensions
 {
-    public static Type? GetEnumerableType(this Type type)
+    extension(Type type)
     {
-        if (type.IsArray)
-            return type.GetElementType();
-
-        if (type.ImplementsGenericType(TypeCache.EnumerableType) && type != TypeCache<string>.Type && type.GenericTypeArguments.Length == 1)
-            return type.GenericTypeArguments[0];
-
-        return null;
-    }
-
-    public static bool IsClosedGenericType(this Type type) =>
-        type is { IsGenericType: true, IsGenericTypeDefinition: false };
-
-    public static bool IsOpenGenericType(this Type type) =>
-        type is { IsGenericType: true, ContainsGenericParameters: true };
-
-    public static ConstructorInfo? GetConstructor(this Type type, params Type[] args) =>
-        Array.Find(type.GetConstructors(), c => c.GetParameters().Select(p => p.ParameterType).SequenceEqual(args));
-
-    public static bool IsDisposable(this Type type) =>
-        type.Implements(TypeCache<IDisposable>.Type)
-#if HAS_ASYNC_DISPOSABLE
-         || type.Implements(TypeCache<IAsyncDisposable>.Type)
-#endif
-    ;
-
-    public static bool IsCompositionRoot(this Type type) =>
-        type.Implements(TypeCache<ICompositionRoot>.Type);
-
-    public static bool IsResolvableType(this Type type) =>
-        type is { IsAbstract: false, IsInterface: false, IsClass: true } &&
-        type != TypeCache<string>.Type &&
-        type.GetCustomAttribute<CompilerGeneratedAttribute>() == null;
-
-    public static IEnumerable<Type> GetRegisterableInterfaceTypes(this Type type) =>
-        type.GetInterfaces().Where(t =>
-                t != TypeCache<IDisposable>.Type
-#if HAS_ASYNC_DISPOSABLE
-         && t != TypeCache<IAsyncDisposable>.Type
-#endif
-        );
-
-    public static IEnumerable<Type> GetRegisterableBaseTypes(this Type type)
-    {
-        var baseType = type.BaseType;
-        while (baseType != null && !baseType.IsObjectType())
+        public Type? GetEnumerableType()
         {
-            yield return baseType;
-            baseType = baseType.BaseType;
-        }
-    }
+            if (type.IsArray)
+                return type.GetElementType();
 
-    public static IEnumerable<Type> GetPossibleDependencyTypes(this Type type)
-    {
-        var constructorParameterTypes = type.GetConstructors()
-            .SelectMany(c => c.GetParameters().Select(p => p.ParameterType));
+            if (type.ImplementsGenericType(TypeCache.EnumerableType) && type != TypeCache<string>.Type && type.GenericTypeArguments.Length == 1)
+                return type.GenericTypeArguments[0];
 
-        var memberTypes = type.GetProperties().Select(p => p.PropertyType)
-            .Concat(type.GetFields().Select(f => f.FieldType));
-
-        return constructorParameterTypes.Concat(memberTypes).Distinct();
-    }
-
-    public static bool Implements(this Type type, Type interfaceType) =>
-        type == interfaceType || (interfaceType.IsOpenGenericType()
-            ? type.ImplementsGenericType(interfaceType.GetGenericTypeDefinition())
-            : interfaceType.IsAssignableFrom(type));
-
-    public static bool ImplementsWithoutGenericCheck(this Type type, Type interfaceType) =>
-        interfaceType.IsAssignableFrom(type);
-
-    private static bool ImplementsGenericType(this Type type, Type genericType) =>
-        type.MapsToGenericTypeDefinition(genericType) ||
-        type.HasInterfaceThatMapsToGenericTypeDefinition(genericType) ||
-        type.BaseType != null && type.BaseType.ImplementsGenericType(genericType);
-
-    private static bool HasInterfaceThatMapsToGenericTypeDefinition(this Type type, Type genericType) =>
-        type.GetInterfaces()
-            .Where(it => it.IsGenericType)
-            .Any(it => it.GetGenericTypeDefinition() == genericType);
-
-    public static bool MapsToGenericTypeDefinition(this Type type, Type genericType) =>
-        genericType.IsGenericTypeDefinition
-        && type.IsGenericType
-        && type.GetGenericTypeDefinition() == genericType;
-
-    public static ConstructorInfo? GetFirstConstructor(this Type type) =>
-        type.GetConstructors().FirstOrDefault();
-
-    public static TypeInformation AsTypeInformation(this ParameterInfo parameter,
-        Type? declaringType,
-        TypeInformation parent,
-        ServiceRegistration? serviceRegistration,
-        ContainerConfiguration containerConfiguration)
-    {
-        var customAttributes = parameter.GetCustomAttributes();
-        var dependencyName = parameter.GetNameFromDependencyAttribute(containerConfiguration);
-
-        if (serviceRegistration != null)
-        {
-            var dependencyBindings = serviceRegistration?.Options.GetOrDefault<Dictionary<object, object?>>(RegistrationOption.DependencyBindings);
-            if (dependencyBindings != null || containerConfiguration.TreatingParameterAndMemberNameAsDependencyNameEnabled)
-            {
-                if (dependencyBindings != null && parameter.Name != null && dependencyBindings.TryGetValue(parameter.Name,
-                        out var foundNamedDependencyName))
-                    dependencyName = foundNamedDependencyName;
-                else if (dependencyBindings != null && dependencyBindings.TryGetValue(parameter.ParameterType,
-                             out var foundTypedDependencyName))
-                    dependencyName = foundTypedDependencyName;
-                else if (dependencyName == null &&
-                         containerConfiguration.TreatingParameterAndMemberNameAsDependencyNameEnabled)
-                    dependencyName = parameter.Name;
-            }
+            return null;
         }
 
-        return new TypeInformation(
-            parameter.ParameterType,
-            declaringType,
-            parent,
-            dependencyName,
-            customAttributes,
-            parameter.Name,
-            parameter.GetOptionalDefaultValue(),
-            parameter.HasDependencyNameAttribute(containerConfiguration),
-            null);
-    }
+        public bool IsClosedGenericType() =>
+            type is { IsGenericType: true, IsGenericTypeDefinition: false };
 
-    public static TypeInformation AsTypeInformation(this MemberInfo member, 
-        ServiceRegistration? serviceRegistration,
-        TypeInformation parent,
-        ContainerConfiguration containerConfiguration)
-    {
-        var customAttributes = member.GetCustomAttributes();
-        var dependencyName = member.GetNameFromDependencyAttribute(containerConfiguration);
+        public bool IsOpenGenericType() =>
+            type is { IsGenericType: true, ContainsGenericParameters: true };
 
-        if (serviceRegistration != null)
-        {
-            var dependencyBindings = serviceRegistration?.Options.GetOrDefault<Dictionary<object, object?>>(RegistrationOption.DependencyBindings);
-            if (dependencyBindings != null || containerConfiguration.TreatingParameterAndMemberNameAsDependencyNameEnabled)
-            {
-                if (dependencyBindings != null && dependencyBindings.TryGetValue(member.Name, out var foundNamedDependencyName))
-                    dependencyName = foundNamedDependencyName;
-                else if (dependencyName == null && containerConfiguration.TreatingParameterAndMemberNameAsDependencyNameEnabled)
-                    dependencyName = member.Name;
-            }
-        }
-
-        var type = member is PropertyInfo prop ? prop.PropertyType : ((FieldInfo)member).FieldType;
-        return new TypeInformation(
-            type,
-            member.DeclaringType,
-            parent,
-            dependencyName,
-            customAttributes,
-            member.Name,
-            null,
-            member.HasDependencyNameAttribute(containerConfiguration),
-            null);
-    }
-
-    public static MethodInfo[] GetUsableMethods(this Type type)
-    {
-        var methods = type.GetMethods(BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance).Where(method => method.GetInjectionAttribute() != null);
-        var baseType = type.BaseType;
-        while (baseType != null && !baseType.IsObjectType())
-        {
-            methods = methods.Concat(baseType.GetMethods(BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance).Where(method => method.GetInjectionAttribute() != null));
-            baseType = baseType.BaseType;
-        }
-
-        return methods.CastToArray();
-    }
-
-    public static MemberInfo[] GetUsableMembers(this Type type,
-        ServiceRegistration? serviceRegistration,
-        ContainerConfiguration containerConfiguration)
-    {
-        var autoMemberOptions = serviceRegistration?.Options.GetOrDefault<AutoMemberOptions>(RegistrationOption.AutoMemberOptions);
-        var autoMemberInjectionEnabled = containerConfiguration.AutoMemberInjectionEnabled || autoMemberOptions != null;
-        var autoMemberInjectionRule = autoMemberOptions?.AutoMemberInjectionRule ?? containerConfiguration.AutoMemberInjectionRule;
-
-        var publicPropsEnabled = autoMemberInjectionEnabled && (autoMemberInjectionRule & Rules.AutoMemberInjectionRules.PropertiesWithPublicSetter) == Rules.AutoMemberInjectionRules.PropertiesWithPublicSetter;
-        var limitedPropsEnabled = autoMemberInjectionEnabled && (autoMemberInjectionRule & Rules.AutoMemberInjectionRules.PropertiesWithLimitedAccess) == Rules.AutoMemberInjectionRules.PropertiesWithLimitedAccess;
-        var fieldsEnabled = autoMemberInjectionEnabled && (autoMemberInjectionRule & Rules.AutoMemberInjectionRules.PrivateFields) == Rules.AutoMemberInjectionRules.PrivateFields;
-
-        var dependencyBindings = serviceRegistration?.Options.GetOrDefault<Dictionary<object, object?>>(RegistrationOption.DependencyBindings);
-
-        var globalRequiredInjectionEnabled = containerConfiguration.RequiredMemberInjectionEnabled;
-        var regRequiredInjectionEnabled = serviceRegistration?.Options.GetOrDefault<bool?>(RegistrationOption.RequiredMemberInjectionEnabled);
-        var requiredInjectionEnabled = regRequiredInjectionEnabled ?? globalRequiredInjectionEnabled;
+        public ConstructorInfo? GetConstructor(params Type[] args) =>
+            Array.Find(type.GetConstructors(), c => c.GetParameters().Select(p => p.ParameterType).SequenceEqual(args));
         
-        IEnumerable<MemberInfo> properties = type.GetProperties(BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance)
-            .Where(member => member.FilterProperty(dependencyBindings, autoMemberOptions, containerConfiguration, publicPropsEnabled, limitedPropsEnabled, requiredInjectionEnabled));
-        IEnumerable<MemberInfo> fields = type.GetFields(BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance)
-            .Where(member => member.FilterField(dependencyBindings, autoMemberOptions,  containerConfiguration, fieldsEnabled, requiredInjectionEnabled));
+        public bool IsDisposable() =>
+            type.Implements(TypeCache<IDisposable>.Type)
+#if HAS_ASYNC_DISPOSABLE
+            || type.Implements(TypeCache<IAsyncDisposable>.Type)
+#endif
+        ;
+        
+        public bool IsCompositionRoot() =>
+            type.Implements(TypeCache<ICompositionRoot>.Type);
 
-        var baseType = type.BaseType;
-        while (baseType != null && !baseType.IsObjectType())
+        public bool IsResolvableType() =>
+            type is { IsAbstract: false, IsInterface: false, IsClass: true } &&
+            type != TypeCache<string>.Type &&
+            type.GetCustomAttribute<CompilerGeneratedAttribute>() == null;
+        
+        public IEnumerable<Type> GetRegisterableInterfaceTypes() =>
+            type.GetInterfaces().Where(t =>
+                    t != TypeCache<IDisposable>.Type
+#if HAS_ASYNC_DISPOSABLE
+                    && t != TypeCache<IAsyncDisposable>.Type
+#endif
+            );
+    
+        public IEnumerable<Type> GetRegisterableBaseTypes()
         {
-            properties = properties.Concat(baseType.GetProperties(BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance)
-                .Where(member => member.FilterProperty(dependencyBindings, autoMemberOptions, containerConfiguration, publicPropsEnabled, limitedPropsEnabled, requiredInjectionEnabled)));
-            fields = fields.Concat(baseType.GetFields(BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance)
-                .Where(member => member.FilterField(dependencyBindings, autoMemberOptions, containerConfiguration, fieldsEnabled, requiredInjectionEnabled)));
-            baseType = baseType.BaseType;
+            var baseType = type.BaseType;
+            while (baseType != null && !baseType.IsObjectType())
+            {
+                yield return baseType;
+                baseType = baseType.BaseType;
+            }
         }
 
-        return properties.Concat(fields).CastToArray();
-    }
-
-    public static bool SatisfiesGenericConstraintsOf(this Type implementationType, Type serviceType)
-    {
-        if (!implementationType.IsGenericTypeDefinition) return true;
-
-        var serviceParameters = serviceType.GetGenericArguments();
-        var serviceParametersLength = serviceParameters.Length;
-        var implementationParameters = implementationType.GetGenericArguments();
-        var implementationParametersLength = implementationParameters.Length;
-
-        for (var i = 0; i < implementationParametersLength; i++)
+        public IEnumerable<Type> GetPossibleDependencyTypes()
         {
-            var implementationParameter = implementationParameters[i];
-            var parameterPosition = implementationParameter.GenericParameterPosition;
-            if (parameterPosition >= serviceParametersLength)
-                return false;
+            var constructorParameterTypes = type.GetConstructors()
+                .SelectMany(c => c.GetParameters().Select(p => p.ParameterType));
 
-            var argumentToValidate = serviceParameters[parameterPosition];
-            var parameterAttributes = implementationParameter.GenericParameterAttributes;
+            var memberTypes = type.GetProperties().Select(p => p.PropertyType)
+                .Concat(type.GetFields().Select(f => f.FieldType));
 
-            if (parameterAttributes.HasDefaultConstructorConstraint() &&
-                !parameterAttributes.HasNotNullableValueTypeConstraint() &&
-                !argumentToValidate.IsPrimitive &&
-                !argumentToValidate.HasPublicParameterlessConstructor())
-                return false;
+            return constructorParameterTypes.Concat(memberTypes).Distinct();
+        }
 
-            if (parameterAttributes.HasReferenceTypeConstraint() &&
-                argumentToValidate is { IsClass: false, IsInterface: false })
-                return false;
-            
-            if (parameterAttributes.HasNotNullableValueTypeConstraint() &&
-                argumentToValidate is { IsValueType: false, IsPrimitive: false, IsEnum: false })
-                return false;
+        public bool Implements(Type interfaceType) =>
+            type == interfaceType || (interfaceType.IsOpenGenericType()
+                ? type.ImplementsGenericType(interfaceType.GetGenericTypeDefinition())
+                : interfaceType.IsAssignableFrom(type));
 
-            var constraints = implementationParameter.GetGenericParameterConstraints();
-            var constraintsLength = constraints.Length;
+        public bool ImplementsWithoutGenericCheck(Type interfaceType) =>
+            interfaceType.IsAssignableFrom(type);
 
-            if (constraints.Length <= 0) continue;
+        private bool ImplementsGenericType(Type genericType) =>
+            type.MapsToGenericTypeDefinition(genericType) ||
+            type.HasInterfaceThatMapsToGenericTypeDefinition(genericType) ||
+            type.BaseType != null && type.BaseType.ImplementsGenericType(genericType);
 
-            var found = false;
-            for (var j = 0; !found && j < constraintsLength; j++)
+        private bool HasInterfaceThatMapsToGenericTypeDefinition(Type genericType) =>
+            type.GetInterfaces()
+                .Where(it => it.IsGenericType)
+                .Any(it => it.GetGenericTypeDefinition() == genericType);
+
+        public bool MapsToGenericTypeDefinition(Type genericType) =>
+            genericType.IsGenericTypeDefinition
+            && type.IsGenericType
+            && type.GetGenericTypeDefinition() == genericType;
+
+        public ConstructorInfo? GetFirstConstructor() =>
+            type.GetConstructors().FirstOrDefault();
+        
+        public MethodInfo[] GetUsableMethods()
+        {
+            var methods = type.GetMethods(BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance).Where(method => method.GetInjectionAttribute() != null);
+            var baseType = type.BaseType;
+            while (baseType != null && !baseType.IsObjectType())
             {
-                var constraintForCheck = constraints[j];
-                if (argumentToValidate.Implements(constraintForCheck))
-                    found = true;
+                methods = methods.Concat(baseType.GetMethods(BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance).Where(method => method.GetInjectionAttribute() != null));
+                baseType = baseType.BaseType;
             }
 
-            return found;
+            return methods.CastToArray();
         }
 
-        return true;
-    }
+        public MemberInfo[] GetUsableMembers(ServiceRegistration? serviceRegistration,
+            ContainerConfiguration containerConfiguration)
+        {
+            var autoMemberOptions = serviceRegistration?.Options.GetOrDefault<AutoMemberOptions>(RegistrationOption.AutoMemberOptions);
+            var autoMemberInjectionEnabled = containerConfiguration.AutoMemberInjectionEnabled || autoMemberOptions != null;
+            var autoMemberInjectionRule = autoMemberOptions?.AutoMemberInjectionRule ?? containerConfiguration.AutoMemberInjectionRule;
 
-    private static bool HasDependencyNameAttribute(this ParameterInfo parameterInfo, ContainerConfiguration containerConfiguration) =>
-        parameterInfo.GetCustomAttributes(TypeCache<DependencyNameAttribute>.Type, false).FirstOrDefault() != null ||
-        parameterInfo.CustomAttributes.Any(ca => containerConfiguration.AdditionalDependencyNameAttributeTypes != null && 
-                                                 containerConfiguration.AdditionalDependencyNameAttributeTypes.Contains(ca.AttributeType));
+            var publicPropsEnabled = autoMemberInjectionEnabled && (autoMemberInjectionRule & Rules.AutoMemberInjectionRules.PropertiesWithPublicSetter) == Rules.AutoMemberInjectionRules.PropertiesWithPublicSetter;
+            var limitedPropsEnabled = autoMemberInjectionEnabled && (autoMemberInjectionRule & Rules.AutoMemberInjectionRules.PropertiesWithLimitedAccess) == Rules.AutoMemberInjectionRules.PropertiesWithLimitedAccess;
+            var fieldsEnabled = autoMemberInjectionEnabled && (autoMemberInjectionRule & Rules.AutoMemberInjectionRules.PrivateFields) == Rules.AutoMemberInjectionRules.PrivateFields;
 
-    private static bool HasDependencyNameAttribute(this MemberInfo memberInfo, ContainerConfiguration containerConfiguration) =>
-        memberInfo.GetCustomAttributes(TypeCache<DependencyNameAttribute>.Type, false).FirstOrDefault() != null || 
-        memberInfo.CustomAttributes.Any(ca => containerConfiguration.AdditionalDependencyNameAttributeTypes != null && 
-                                              containerConfiguration.AdditionalDependencyNameAttributeTypes.Contains(ca.AttributeType));
-    
-    public static bool IsNullableType(this Type type) =>
-        type.IsGenericType && type.GetGenericTypeDefinition() == TypeCache.NullableType;
+            var dependencyBindings = serviceRegistration?.Options.GetOrDefault<Dictionary<object, object?>>(RegistrationOption.DependencyBindings);
 
-    public static MethodInfo GetMethod(this Delegate @delegate) =>
-        @delegate.GetMethodInfo();
+            var globalRequiredInjectionEnabled = containerConfiguration.RequiredMemberInjectionEnabled;
+            var regRequiredInjectionEnabled = serviceRegistration?.Options.GetOrDefault<bool?>(RegistrationOption.RequiredMemberInjectionEnabled);
+            var requiredInjectionEnabled = regRequiredInjectionEnabled ?? globalRequiredInjectionEnabled;
+        
+            IEnumerable<MemberInfo> properties = type.GetProperties(BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance)
+                .Where(member => member.FilterProperty(dependencyBindings, autoMemberOptions, containerConfiguration, publicPropsEnabled, limitedPropsEnabled, requiredInjectionEnabled));
+            IEnumerable<MemberInfo> fields = type.GetFields(BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance)
+                .Where(member => member.FilterField(dependencyBindings, autoMemberOptions,  containerConfiguration, fieldsEnabled, requiredInjectionEnabled));
 
-    public static bool IsCompiledLambda(this Delegate @delegate) =>
-        @delegate.Target != null && @delegate.Target.GetType().FullName == "System.Runtime.CompilerServices.Closure";
+            var baseType = type.BaseType;
+            while (baseType != null && !baseType.IsObjectType())
+            {
+                properties = properties.Concat(baseType.GetProperties(BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance)
+                    .Where(member => member.FilterProperty(dependencyBindings, autoMemberOptions, containerConfiguration, publicPropsEnabled, limitedPropsEnabled, requiredInjectionEnabled)));
+                fields = fields.Concat(baseType.GetFields(BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance)
+                    .Where(member => member.FilterField(dependencyBindings, autoMemberOptions, containerConfiguration, fieldsEnabled, requiredInjectionEnabled)));
+                baseType = baseType.BaseType;
+            }
 
-    public static string GetDiagnosticsView(this Type type)
-    {
-        if (!type.IsGenericType) return type.Name;
+            return properties.Concat(fields).CastToArray();
+        }
 
-        var typeName = type.Name;
-        var i = typeName.IndexOf('`');
+        public bool SatisfiesGenericConstraintsOf(Type serviceType)
+        {
+            if (!type.IsGenericTypeDefinition) return true;
+
+            var serviceParameters = serviceType.GetGenericArguments();
+            var serviceParametersLength = serviceParameters.Length;
+            var implementationParameters = type.GetGenericArguments();
+            var implementationParametersLength = implementationParameters.Length;
+
+            for (var i = 0; i < implementationParametersLength; i++)
+            {
+                var implementationParameter = implementationParameters[i];
+                var parameterPosition = implementationParameter.GenericParameterPosition;
+                if (parameterPosition >= serviceParametersLength)
+                    return false;
+
+                var argumentToValidate = serviceParameters[parameterPosition];
+                var parameterAttributes = implementationParameter.GenericParameterAttributes;
+
+                if (parameterAttributes.HasDefaultConstructorConstraint() &&
+                    !parameterAttributes.HasNotNullableValueTypeConstraint() &&
+                    !argumentToValidate.IsPrimitive &&
+                    !argumentToValidate.HasPublicParameterlessConstructor())
+                    return false;
+
+                if (parameterAttributes.HasReferenceTypeConstraint() &&
+                    argumentToValidate is { IsClass: false, IsInterface: false })
+                    return false;
+            
+                if (parameterAttributes.HasNotNullableValueTypeConstraint() &&
+                    argumentToValidate is { IsValueType: false, IsPrimitive: false, IsEnum: false })
+                    return false;
+
+                var constraints = implementationParameter.GetGenericParameterConstraints();
+                var constraintsLength = constraints.Length;
+
+                if (constraints.Length <= 0) continue;
+
+                var found = false;
+                for (var j = 0; !found && j < constraintsLength; j++)
+                {
+                    var constraintForCheck = constraints[j];
+                    if (argumentToValidate.Implements(constraintForCheck))
+                        found = true;
+                }
+
+                return found;
+            }
+
+            return true;
+        }
+        
+        public string GetDiagnosticsView()
+        {
+            if (!type.IsGenericType) return type.Name;
+
+            var typeName = type.Name;
+            var i = typeName.IndexOf('`');
 #if NET5_0_OR_GREATER || NETSTANDARD2_1_OR_GREATER
             typeName = i != -1 ? typeName[..i] : typeName;
 #else
-        typeName = i != -1 ? typeName.Substring(0, i) : typeName;
+            typeName = i != -1 ? typeName.Substring(0, i) : typeName;
 #endif
 
-        typeName += "<";
-        if (type.IsGenericTypeDefinition)
-            typeName += new string(Enumerable.Repeat(',', type.GetGenericArguments().Length - 1).ToArray());
-        else
-            typeName += string.Join(",", type.GetGenericArguments().Select(a => a.GetDiagnosticsView()));
+            typeName += "<";
+            if (type.IsGenericTypeDefinition)
+                typeName += new string(Enumerable.Repeat(',', type.GetGenericArguments().Length - 1).ToArray());
+            else
+                typeName += string.Join(",", type.GetGenericArguments().Select(a => a.GetDiagnosticsView()));
 
-        typeName += ">";
+            typeName += ">";
 
-        return typeName;
+            return typeName;
+        }
+
+        private bool IsObjectType() => type == TypeCache<object>.Type;
+
+        public bool IsNullableType() =>
+            type.IsGenericType && type.GetGenericTypeDefinition() == TypeCache.NullableType;
+
+        private bool HasPublicParameterlessConstructor() =>
+            Array.Find(type.GetConstructors(), c => c.GetParameters().Length == 0) != null;
     }
 
-    private static bool IsObjectType(this Type type) => type == TypeCache<object>.Type;
+    extension(MemberInfo member)
+    {
+        public TypeInformation AsTypeInformation(ServiceRegistration? serviceRegistration,
+            ResolutionContext resolutionContext,
+            TypeInformation parent)
+        {
+            var containerConfiguration = resolutionContext.CurrentContainerContext.ContainerConfiguration;
+            var customAttributes = member.GetCustomAttributes();
+            var (dependencyName, isDependencyNameInherited) = member.GetNameFromDependencyAttribute(containerConfiguration);
 
-    private static bool HasDefaultConstructorConstraint(this GenericParameterAttributes attributes) =>
-        (attributes & GenericParameterAttributes.DefaultConstructorConstraint) == GenericParameterAttributes.DefaultConstructorConstraint;
+            if (isDependencyNameInherited)
+            {
+                dependencyName = resolutionContext.CurrentDependencyName;
+            }
+        
+            if (serviceRegistration != null)
+            {
+                var dependencyBindings = serviceRegistration?.Options.GetOrDefault<Dictionary<object, object?>>(RegistrationOption.DependencyBindings);
+                if (dependencyBindings != null || containerConfiguration.TreatingParameterAndMemberNameAsDependencyNameEnabled)
+                {
+                    if (dependencyBindings != null && dependencyBindings.TryGetValue(member.Name, out var foundNamedDependencyName))
+                        dependencyName = foundNamedDependencyName;
+                    else if (dependencyName == null && containerConfiguration.TreatingParameterAndMemberNameAsDependencyNameEnabled)
+                        dependencyName = member.Name;
+                }
+            }
 
-    private static bool HasReferenceTypeConstraint(this GenericParameterAttributes attributes) =>
-        (attributes & GenericParameterAttributes.ReferenceTypeConstraint) == GenericParameterAttributes.ReferenceTypeConstraint;
-    
-    private static bool HasNotNullableValueTypeConstraint(this GenericParameterAttributes attributes) =>
-        (attributes & GenericParameterAttributes.NotNullableValueTypeConstraint) == GenericParameterAttributes.NotNullableValueTypeConstraint;
+            var type = member is PropertyInfo prop ? prop.PropertyType : ((FieldInfo)member).FieldType;
+            return new TypeInformation(
+                type,
+                member.DeclaringType,
+                parent,
+                dependencyName,
+                customAttributes,
+                member.Name,
+                null,
+                member.HasDependencyNameAttribute(containerConfiguration),
+                null,
+                isDependencyNameInherited);
+        }
+
+        private bool HasDependencyNameAttribute(ContainerConfiguration containerConfiguration) =>
+            member.GetCustomAttributes(TypeCache<DependencyNameAttribute>.Type, false).FirstOrDefault() != null || 
+            member.CustomAttributes.Any(ca => containerConfiguration.AdditionalDependencyNameAttributeTypes != null && 
+                                              containerConfiguration.AdditionalDependencyNameAttributeTypes.Contains(ca.AttributeType));
+
+        private bool IsBackingField() =>
+            member.Name[0] == '<';
+
+        private InjectionMethodAttribute? GetInjectionAttribute()
+        {
+            var attr = member.GetCustomAttributes(TypeCache<InjectionMethodAttribute>.Type, false).FirstOrDefault();
+            return attr as InjectionMethodAttribute;
+        }
+    }
+
+    extension(Delegate @delegate)
+    {
+        public MethodInfo GetMethod() =>
+            @delegate.GetMethodInfo();
+
+        public bool IsCompiledLambda() =>
+            @delegate.Target != null && @delegate.Target.GetType().FullName == "System.Runtime.CompilerServices.Closure";
+    }
+
+    extension(GenericParameterAttributes attributes)
+    {
+        private bool HasDefaultConstructorConstraint() =>
+            (attributes & GenericParameterAttributes.DefaultConstructorConstraint) == GenericParameterAttributes.DefaultConstructorConstraint;
+
+        private bool HasReferenceTypeConstraint() =>
+            (attributes & GenericParameterAttributes.ReferenceTypeConstraint) == GenericParameterAttributes.ReferenceTypeConstraint;
+
+        private bool HasNotNullableValueTypeConstraint() =>
+            (attributes & GenericParameterAttributes.NotNullableValueTypeConstraint) == GenericParameterAttributes.NotNullableValueTypeConstraint;
+    }
 
     private static bool FilterProperty(this PropertyInfo prop, Dictionary<object, object?>? dependencyBindings, AutoMemberOptions? autoMemberOptions,
         ContainerConfiguration containerConfiguration, bool publicPropsEnabled, bool limitedPropsEnabled, bool requiredInjectionEnabled)
@@ -364,25 +350,74 @@ internal static class TypeExtensions
         return valid;
     }
 
-    private static bool IsBackingField(this MemberInfo field) =>
-        field.Name[0] == '<';
-
     private static bool IsIndexer(this PropertyInfo property) =>
         property.GetIndexParameters().Length != 0;
 
-    private static TypeInformation.DefaultValueHolder? GetOptionalDefaultValue(this ParameterInfo parameter)
+    extension(ParameterInfo parameter)
     {
-        if (!parameter.IsOptional) return null;
-        if (parameter.DefaultValue != null && parameter.DefaultValue.GetType() == TypeCache<Missing>.Type) 
-            return parameter.IsNullableMember() 
-                ? new TypeInformation.DefaultValueHolder(null) 
-                : null;
-        return new TypeInformation.DefaultValueHolder(parameter.DefaultValue);
+        private TypeInformation.DefaultValueHolder? GetOptionalDefaultValue()
+        {
+            if (!parameter.IsOptional) return null;
+            if (parameter.DefaultValue != null && parameter.DefaultValue.GetType() == TypeCache<Missing>.Type) 
+                return parameter.IsNullableMember() 
+                    ? new TypeInformation.DefaultValueHolder(null) 
+                    : null;
+            return new TypeInformation.DefaultValueHolder(parameter.DefaultValue);
+        }
+
+        private bool IsNullableMember() => 
+            IsNullableMember(parameter.Member, parameter.ParameterType);
+
+        private bool HasDependencyNameAttribute(ContainerConfiguration containerConfiguration) =>
+            parameter.GetCustomAttributes(TypeCache<DependencyNameAttribute>.Type, false).FirstOrDefault() != null ||
+            parameter.CustomAttributes.Any(ca => containerConfiguration.AdditionalDependencyNameAttributeTypes != null && 
+                                                 containerConfiguration.AdditionalDependencyNameAttributeTypes.Contains(ca.AttributeType));
+
+        public TypeInformation AsTypeInformation(Type? declaringType,
+            TypeInformation parent,
+            ServiceRegistration? serviceRegistration,
+            ResolutionContext resolutionContext)
+        {
+            var containerConfiguration = resolutionContext.CurrentContainerContext.ContainerConfiguration;
+            var customAttributes = parameter.GetCustomAttributes();
+            var (dependencyName, isDependencyNameInherited) = parameter.GetNameFromDependencyAttribute(containerConfiguration);
+
+            if (isDependencyNameInherited)
+            {
+                dependencyName = resolutionContext.CurrentDependencyName;
+            }
+        
+            if (serviceRegistration != null)
+            {
+                var dependencyBindings = serviceRegistration?.Options.GetOrDefault<Dictionary<object, object?>>(RegistrationOption.DependencyBindings);
+                if (dependencyBindings != null || containerConfiguration.TreatingParameterAndMemberNameAsDependencyNameEnabled)
+                {
+                    if (dependencyBindings != null && parameter.Name != null && dependencyBindings.TryGetValue(parameter.Name,
+                            out var foundNamedDependencyName))
+                        dependencyName = foundNamedDependencyName;
+                    else if (dependencyBindings != null && dependencyBindings.TryGetValue(parameter.ParameterType,
+                                 out var foundTypedDependencyName))
+                        dependencyName = foundTypedDependencyName;
+                    else if (dependencyName == null &&
+                             containerConfiguration.TreatingParameterAndMemberNameAsDependencyNameEnabled)
+                        dependencyName = parameter.Name;
+                }
+            }
+
+            return new TypeInformation(
+                parameter.ParameterType,
+                declaringType,
+                parent,
+                dependencyName,
+                customAttributes,
+                parameter.Name,
+                parameter.GetOptionalDefaultValue(),
+                parameter.HasDependencyNameAttribute(containerConfiguration),
+                null,
+                isDependencyNameInherited);
+        }
     }
 
-    private static bool IsNullableMember(this ParameterInfo parameter) => 
-        IsNullableMember(parameter.Member, parameter.ParameterType);
-    
     private static bool IsNullableMember(MemberInfo member, Type memberType)
     {
         if (memberType.IsValueType)
@@ -413,44 +448,44 @@ internal static class TypeExtensions
         return false;
     }
 
-    private static bool HasPublicParameterlessConstructor(this Type type) =>
-        Array.Find(type.GetConstructors(), c => c.GetParameters().Length == 0) != null;
-
-    private static object? GetNameFromDependencyAttribute(this MemberInfo property, ContainerConfiguration containerConfiguration)
+    extension(ICustomAttributeProvider provider)
     {
-        var attr = property.GetCustomAttributes(TypeCache<DependencyAttribute>.Type, false).FirstOrDefault();
-        if (attr != null) return (attr as DependencyAttribute)?.Name;
+        private (object? name, bool isDependencyNameInherited) GetNameFromDependencyAttribute(ContainerConfiguration containerConfiguration)
+        {
+            var customAttributes = provider.GetCustomAttributes(false);
+            if (customAttributes is { Length: 0 }) return (null, false);
+        
+            foreach (var customAttribute in customAttributes)
+            {
+                if (customAttribute is DependencyAttribute dependencyNameAttribute)
+                    return (dependencyNameAttribute.Name, false);
 
-        var msAttr = property.CustomAttributes.FirstOrDefault(a => containerConfiguration.AdditionalDependencyAttributeTypes != null &&
-                                                                   containerConfiguration.AdditionalDependencyAttributeTypes.Contains(a.AttributeType));
-        return msAttr?.ConstructorArguments.FirstOrDefault().Value;
-    }
+                var additionalDependencyAttributeType = containerConfiguration.AdditionalDependencyAttributeTypes?.FirstOrDefault(t => t.AttributeType == customAttribute.GetType());
+                if (additionalDependencyAttributeType != null) 
+                    return (additionalDependencyAttributeType.ExtractName(customAttribute), additionalDependencyAttributeType.IsInheriting(customAttribute));
+            }
 
-    private static object? GetNameFromDependencyAttribute(this ParameterInfo parameter, ContainerConfiguration containerConfiguration)
-    {
-        var attr = parameter.GetCustomAttributes(TypeCache<DependencyAttribute>.Type, false).FirstOrDefault();
-        if (attr != null) return (attr as DependencyAttribute)?.Name;
+            return (null, false);
+        }
 
-        var msAttr = parameter.CustomAttributes.FirstOrDefault(a => containerConfiguration.AdditionalDependencyAttributeTypes != null &&
-                                                                    containerConfiguration.AdditionalDependencyAttributeTypes.Contains(a.AttributeType));
-        return msAttr?.ConstructorArguments.FirstOrDefault().Value;
-    }
+        private bool HasDependencyAttribute(ContainerConfiguration containerConfiguration)
+        {
+            var customAttributes = provider.GetCustomAttributes(false);
+            if (customAttributes is { Length: 0 }) return false;
 
-    private static bool HasDependencyAttribute(this MemberInfo property, ContainerConfiguration containerConfiguration)
-    {
-        return property.GetCustomAttributes(TypeCache<DependencyAttribute>.Type, false).FirstOrDefault() != null ||
-               property.CustomAttributes.Any(a => containerConfiguration.AdditionalDependencyAttributeTypes != null &&
-                                                  containerConfiguration.AdditionalDependencyAttributeTypes.Contains(a.AttributeType));
-    }
-    
+            foreach (var customAttribute in customAttributes)
+            {
+                if (customAttribute is DependencyAttribute) return true;
+
+                var additionalDependencyAttributeType = containerConfiguration.AdditionalDependencyAttributeTypes?.FirstOrDefault(t => t.AttributeType == customAttribute.GetType());
+                if (additionalDependencyAttributeType != null) return true;
+            }
+            return false;
+        }
+        
 #if HAS_REQUIRED
-    private static bool HasRequiredAttribute(this MemberInfo memberInfo) =>
-        memberInfo.GetCustomAttributes(TypeCache<RequiredMemberAttribute>.Type, false).FirstOrDefault() != null;
+        private bool HasRequiredAttribute() =>
+            provider.GetCustomAttributes(TypeCache<RequiredMemberAttribute>.Type, false).FirstOrDefault() != null;
 #endif
-
-    private static InjectionMethodAttribute? GetInjectionAttribute(this MemberInfo method)
-    {
-        var attr = method.GetCustomAttributes(TypeCache<InjectionMethodAttribute>.Type, false).FirstOrDefault();
-        return attr as InjectionMethodAttribute;
     }
 }
