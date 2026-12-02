@@ -25,9 +25,9 @@ jobs:
       - name: Get version from tag
         run: echo "VERSION=${GITHUB_REF#refs/tags/}" >> $GITHUB_ENV
       - name: Build
-        run: dotnet build stashbox.sln -c Release /p:Version=$VERSION /p:BuildNumber=$GITHUB_RUN_NUMBER
+        run: dotnet build stashbox.sln -c Release /p:Version=${{ env.VERSION }}
       - name: Pack
-        run: dotnet pack src/stashbox.csproj -c Release --no-build /p:Version=$VERSION /p:BuildNumber=$GITHUB_RUN_NUMBER /p:PackageOutputPath=../artifacts
+        run: dotnet pack src/stashbox.csproj -c Release --no-build /p:Version=${{ env.VERSION }} /p:PackageOutputPath=../artifacts
       - name: Upload artifacts
         uses: actions/upload-artifact@v7
         with:
