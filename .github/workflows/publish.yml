@@ -24,6 +24,12 @@ jobs:
             11.0.x
       - name: Get version from tag
         run: echo "VERSION=${GITHUB_REF#refs/tags/}" >> $GITHUB_ENV
+      - name: Set project versions
+        uses: vers-one/dotnet-project-version-updater@v1.8
+        with:
+          file: |
+            "**/*.csproj"
+          version: ${{ env.VERSION }}
       - name: Build
         run: dotnet build stashbox.sln -c Release /p:Version=${{ env.VERSION }}
       - name: Pack
