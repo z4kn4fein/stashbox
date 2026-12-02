@@ -24,16 +24,10 @@ jobs:
             11.0.x
       - name: Get version from tag
         run: echo "VERSION=${GITHUB_REF#refs/tags/}" >> $GITHUB_ENV
-      - name: Set project versions
-        uses: vers-one/dotnet-project-version-updater@v1.8
-        with:
-          file: |
-            "**/*.csproj"
-          version: ${{ env.VERSION }}
       - name: Build
-        run: dotnet build stashbox.sln -c Release /p:Version=${{ env.VERSION }}
+        run: dotnet build stashbox.sln -c Release /p:ContinuousIntegrationBuild=true /p:Version=${{ env.VERSION }} /p:PackageVersion=${{ env.VERSION }} /p:AssemblyVersion=${{ env.VERSION }} /p:FileVersion=${{ env.VERSION }}
       - name: Pack
-        run: dotnet pack src/stashbox.csproj -c Release --no-build /p:Version=${{ env.VERSION }} /p:PackageOutputPath=../artifacts
+        run: dotnet pack src/stashbox.csproj -c Release --no-build /p:Version=${{ env.VERSION }} /p:PackageVersion=${{ env.VERSION }} /p:AssemblyVersion=${{ env.VERSION }} /p:FileVersion=${{ env.VERSION }} /p:PackageOutputPath=../artifacts
       - name: Upload artifacts
         uses: actions/upload-artifact@v7
         with:
