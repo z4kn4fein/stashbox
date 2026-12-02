@@ -221,6 +221,11 @@ There's an option to extend the container's dependency finding mechanism with yo
 <TabItem value="Dependency" label="Dependency">
 
 ```cs
+class CustomDependencyAttribute(string name) : Attribute
+{
+   public string Name { get; set; } = name;
+}
+
 class DbBackup : IJob
 {
     [CustomDependency("Console")]
@@ -231,7 +236,7 @@ class DbBackup : IJob
 }
 
 var container = new StashboxContainer(options => options
-    .WithAdditionalDependencyAttribute<CustomDependencyAttribute>());
+    .WithAdditionalDependencyAttribute<CustomDependencyAttribute>(attr => attr.Name));
 
 container.Register<ILogger, ConsoleLogger>("Console");
 container.Register<ILogger, FileLogger>("File");

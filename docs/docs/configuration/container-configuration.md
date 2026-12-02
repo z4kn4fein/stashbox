@@ -447,8 +447,13 @@ Adds an attribute type that is considered a dependency indicator just like the [
 <div>
 
 ```cs
+class CustomDependencyAttribute(string name) : Attribute
+{
+   public string Name { get; set; } = name;
+}
+
 new StashboxContainer(options => options
-    .WithAdditionalDependencyAttribute<CustomDependencyAttribute>());
+    .WithAdditionalDependencyAttribute<CustomDependencyAttribute>(attr => attr.Name));
 ```
 
 </div>
