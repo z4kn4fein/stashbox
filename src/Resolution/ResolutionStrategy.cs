@@ -55,7 +55,8 @@ internal class ResolutionStrategy : IResolutionStrategy
                     .AsServiceContext();
             }
 
-            if (resolutionContext.IsValidationContext)
+            if (resolutionContext.IsValidationContext && 
+                typeInformation.Parent.DependencyName == resolutionContext.CurrentContainerContext.ContainerConfiguration.UniversalName)
             {
                 return typeInformation.Type.AsDefault().AsServiceContext();
             }
