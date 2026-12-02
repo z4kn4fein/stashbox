@@ -1,0 +1,1 @@
+"use strict";(Array.isArray(globalThis.webpackChunkwebsite)?globalThis.webpackChunkwebsite:globalThis.webpackChunkwebsite=[]).push([[643],{4428(e,s,i){i.d(s,{A:()=>b});var r=i(3457),a=(i(6540),i(4848));function b(e){return(0,a.jsx)(a.Fragment,{children:(0,a.jsx)(r.A,{...e,showLineNumbers:!0})})}}}]);
