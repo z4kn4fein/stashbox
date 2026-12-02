@@ -24,6 +24,7 @@ install:
     ./dotnet-install.ps1 -Channel 8.0
     ./dotnet-install.ps1 -Channel 9.0
     ./dotnet-install.ps1 -Channel 10.0
+    ./dotnet-install.ps1 -Channel 11.0
 
 dotnet_csproj:
   patch: true
