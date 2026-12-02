@@ -21,7 +21,7 @@ jobs:
           dotnet-version: |
             11.0.x
       - name: Get version from tag
-        run: echo "VERSION=${GITHUB_REF#refs/tags/v}" >> $GITHUB_ENV
+        run: echo "VERSION=${GITHUB_REF#refs/tags/}" >> $GITHUB_ENV
       - name: Build
         run: dotnet build stashbox.sln -c Release /p:Version=$VERSION /p:BuildNumber=$GITHUB_RUN_NUMBER
       - name: Pack
