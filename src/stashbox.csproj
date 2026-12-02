@@ -110,9 +110,6 @@
 
   <ItemGroup>
     <None Include="..\.github\workflows\*.yml" />
-    <None Include="..\.version" />
-    <None Include="..\appveyor.yml" />
-    <None Include="..\appveyor-release.yml" />
     <None Include="..\README.md" Pack="true" PackagePath="" />
     <None Include="..\CHANGELOG.md" />
   </ItemGroup>

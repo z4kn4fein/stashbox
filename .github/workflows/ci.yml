@@ -1,11 +1,10 @@
-name: Build on Linux and macOS
+﻿name: Stashbox CI
 on:
   push:
     branches: [ master, dev ]
     paths-ignore:
       - '**.md'
       - 'docs/**'
-      - 'appveyor*'
   pull_request:
     types: [opened, synchronize, reopened]
 
@@ -19,12 +18,12 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        os: [ macos-latest, ubuntu-latest ]
+        os: [ macos-latest, ubuntu-latest, windows-latest ]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: | 
+          dotnet-version: |
             8.0.x
             9.0.x
             10.0.x
